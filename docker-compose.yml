@@ -1,82 +1,45 @@
 # Pre-built images: https://github.com/sr-patel/kiwi/pkgs/container/kiwi-backend
 # To build locally instead: docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+#
+# The images carry their own HEALTHCHECKs and production env defaults
+# (PORT/HOST/NODE_ENV/LOG_LEVEL), so this file only wires services,
+# volumes, and the public port. For minimal defaults, uncomment
+# `read_only` + `security_opt` on each service.
 
 services:
   backend:
     image: ghcr.io/sr-patel/kiwi-backend:latest
     pull_policy: always
-    container_name: kiwi-backend
     restart: unless-stopped
     expose:
       - '3001'
     volumes:
       # Kiwi settings + index (config.json and SQLite live here)
       - ./data:/app/data:rw
-      # Mount your Eagle library folder (edit the left side to your path):
-      #
-      # Windows example (forward slashes):
+      # Mount your Eagle library folder(s) read-only, e.g.:
       # - C:/Users/YourName/Pictures/MyPhotos.library:/app/data/libraries/MyPhotos.library:ro
-      #
-      # Mac example:
-      # - /Users/YourName/Pictures/MyPhotos.library:/app/data/libraries/MyPhotos.library:ro
-      #
-      # Linux example:
       # - /home/YourName/Pictures/MyPhotos.library:/app/data/libraries/MyPhotos.library:ro
-      #
       # Default dev example (relative to this repo):
       - ./example.library:/app/data/libraries/example.library:ro
-    environment:
-      - NODE_ENV=production
-      - PORT=3001
-      - KIWI_DATA_DIR=/app/data
-      - KIWI_LIBRARY_ROOTS=/app/data/libraries
-      - HOST=0.0.0.0
-      - LOG_LEVEL=info
-    read_only: true
-    tmpfs:
-      - /tmp:size=128m,mode=1777
-    security_opt:
-      - no-new-privileges:true
-    networks:
-      - kiwi-network
-    healthcheck:
-      test:
-        [
-          'CMD',
-          'node',
-          '-e',
-          "require('http').get('http://127.0.0.1:3001/api/health', (res) => { process.exit(res.statusCode === 200 ? 0 : 1) })",
-        ]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 40s
+    # read_only: true
+    # tmpfs:
+    #   - /tmp:size=128m,mode=1777
+    # security_opt:
+    #   - no-new-privileges:true
 
   frontend:
     image: ghcr.io/sr-patel/kiwi-frontend:latest
     pull_policy: always
-    container_name: kiwi-frontend
     restart: unless-stopped
     ports:
       - '3000:80'
     depends_on:
       backend:
         condition: service_healthy
-    networks:
-      - kiwi-network
-    read_only: true
-    tmpfs:
-      - /tmp:size=32m,mode=1777
-      - /var/cache/nginx:size=16m,uid=101,gid=101,mode=0755
-      - /var/run:size=1m,uid=101,gid=101,mode=0755
-    security_opt:
-      - no-new-privileges:true
-    healthcheck:
-      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:80/']
-      interval: 30s
-      timeout: 5s
-      retries: 3
-
-networks:
-  kiwi-network:
-    driver: bridge
+    # read_only: true
+    # tmpfs:
+    #   - /tmp:size=32m,mode=1777
+    #   - /var/cache/nginx:size=16m,uid=101,gid=101,mode=0755
+    #   - /var/run:size=1m,uid=101,gid=101,mode=0755
+    # security_opt:
+    #   - no-new-privileges:true
