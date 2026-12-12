@@ -42,14 +42,6 @@ export function useInfinitePhotos(folderId: string | null, sortOptions?: Infinit
   });
 }
 
-export function useFolderCounts() {
-  return useQuery({
-    queryKey: queryKeys.folderCounts(),
-    queryFn: () => libraryService.loadFolderCounts(),
-    staleTime: 10 * 60_000,
-  });
-}
-
 export function useRecursiveFolderCounts() {
   return useQuery({
     queryKey: queryKeys.folderCounts(true),

@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Grid, List, Filter, ChevronDown, SortAsc, SortDesc, Headphones, RefreshCw } from 'lucide-react';
+import { Filter, ChevronDown, SortAsc, SortDesc, Headphones, RefreshCw } from 'lucide-react';
 import { SimplePhotoCard } from './SimplePhotoCard';
 import { FileCard } from '../FileCard';
-import { PhotoMetadata, FolderNode, PaginatedPhotosResponse } from '@/types';
+import { PhotoMetadata, FolderNode, type ThumbnailSize } from '@/types';
 import { useAppStore } from '@/store';
 import { libraryService } from '@/services/libraryService';
 import {
@@ -13,17 +13,18 @@ import {
   getAccentText,
   getAccentHover,
 } from '@/utils/accentColors';
-import { useInfinitePhotos, useRecursiveFolderCounts } from '@/hooks/useInfinitePhotos';
+import { useRecursiveFolderCounts } from '@/hooks/useInfinitePhotos';
 import { useFolderThumbnails } from '@/hooks/useFolderThumbnails';
-import { usePhotosByTag } from '@/hooks/usePhotosByTag';
-import { useSearchPhotos } from '@/hooks/useSearchPhotos';
-// Removed all-photos hooks from PhotoGrid; we use pagination here
+import { useActivePhotoCollection } from '@/hooks/useActivePhotoCollection';
 import { SearchBar } from '@/components/SearchBar/SearchBar';
 import { FolderCard } from './FolderCard';
 import { shouldUseFileCard } from '@/utils/fileTypes';
 import { findFolderById, generateFolderUrl, getFolderIndex } from '@/utils/folderUrls';
-// Removed virtual scrolling
-import Masonry from 'react-masonry-css';
+import {
+  columnCountFor,
+  VirtualizedPhotoGrid,
+  type VirtualizedPhotoGridHandle,
+} from './VirtualizedPhotoGrid';
 import { useShallow } from 'zustand/react/shallow';
 
 interface PhotoGridProps {
@@ -37,52 +38,24 @@ const ABOVE_FOLD_COUNT = 8;
 /** Placeholder tiles shown while the first page loads; reserves layout height. */
 const SKELETON_TILE_COUNT = 12;
 
-/**
- * Columns the masonry layout will use, mirroring `getMasonryBreakpoints`.
- * Arrow-key navigation needs this to move a whole visual row at a time.
- */
-const columnCountFor = (width: number, size: 'small' | 'medium' | 'large'): number => {
-  if (width <= 400) return size === 'large' ? 1 : 2;
-  if (width <= 600) return size === 'small' ? 3 : 2;
-  if (width <= 900) return size === 'small' ? 4 : size === 'medium' ? 3 : 2;
-  if (width <= 1200) return size === 'small' ? 6 : size === 'medium' ? 4 : 3;
-  if (width <= 1600) return size === 'small' ? 7 : size === 'medium' ? 5 : 3;
-  return size === 'small' ? 8 : size === 'medium' ? 6 : 4;
-};
-const SCROLL_THRESHOLD = 200; // Pixels from bottom to trigger load more
-const SCROLL_LOAD_AHEAD = 1000; // Reduced from 5000px to 1000px for less aggressive loading
+type GridSortField = 'name' | 'date_created' | 'date_updated' | 'size' | 'type' | 'random';
+const GRID_SORT_OPTIONS: { field: GridSortField; label: string }[] = [
+  { field: 'name', label: 'Name (A-Z)' },
+  { field: 'date_created', label: 'Date Created' },
+  { field: 'date_updated', label: 'Date Updated' },
+  { field: 'size', label: 'File Size' },
+  { field: 'type', label: 'File Type' },
+  { field: 'random', label: 'Random' },
+];
 
-// Define breakpoints for responsive columns based on thumbnail size
-const getMasonryBreakpoints = (thumbnailSize: 'small' | 'medium' | 'large') => {
-  switch (thumbnailSize) {
-    case 'small':
-      return {
-        default: 8,
-        1600: 7,
-        1200: 6,
-        900: 4,
-        600: 3,
-        400: 2,
-      };
-    case 'large':
-      return {
-        default: 4,
-        1600: 3,
-        1200: 3,
-        900: 2,
-        600: 2,
-        400: 1,
-      };
-    default: // medium
-      return {
-        default: 6,
-        1600: 5,
-        1200: 4,
-        900: 3,
-        600: 2,
-        400: 1,
-      };
-  }
+const THUMBNAIL_SIZE_STEPS: readonly ThumbnailSize[] = ['xs', 'small', 'medium', 'large', 'xl'];
+
+const THUMBNAIL_SIZE_LABELS: Record<ThumbnailSize, string> = {
+  xs: 'Extra Small',
+  small: 'Small',
+  medium: 'Medium',
+  large: 'Large',
+  xl: 'Extra Large',
 };
 
 export const PhotoGrid: React.FC<PhotoGridProps> = ({ isMobile = false }) => {
@@ -93,10 +66,8 @@ export const PhotoGrid: React.FC<PhotoGridProps> = ({ isMobile = false }) => {
     currentView,
     setCurrentView,
     filters,
-    setFilters,
     sortOptions,
     setSortOptions,
-    isLoading,
     currentFolder,
     currentTag,
     folderTree,
@@ -116,10 +87,8 @@ export const PhotoGrid: React.FC<PhotoGridProps> = ({ isMobile = false }) => {
       currentView: state.currentView,
       setCurrentView: state.setCurrentView,
       filters: state.filters,
-      setFilters: state.setFilters,
       sortOptions: state.sortOptions,
       setSortOptions: state.setSortOptions,
-      isLoading: state.isLoading,
       currentFolder: state.currentFolder,
       currentTag: state.currentTag,
       folderTree: state.folderTree,
@@ -136,13 +105,12 @@ export const PhotoGrid: React.FC<PhotoGridProps> = ({ isMobile = false }) => {
       searchQuery: state.searchQuery,
     })),
   );
-  const [columnWidth, setColumnWidth] = useState('320px');
   const [sortDropdownOpen, setSortDropdownOpen] = useState(false);
   const [touchStart, setTouchStart] = useState<{ x: number; y: number } | null>(null);
   const [touchEnd, setTouchEnd] = useState<{ x: number; y: number } | null>(null);
-  const [showFilters, setShowFilters] = useState(false);
   // Roving tabindex: the grid is a single tab stop and arrow keys move within it.
   const [focusedIndex, setFocusedIndex] = useState(0);
+  const virtualGridRef = useRef<VirtualizedPhotoGridHandle | null>(null);
 
   // Signal App that photo loading is about to begin so it can hide splash
   useEffect(() => {
@@ -152,350 +120,23 @@ export const PhotoGrid: React.FC<PhotoGridProps> = ({ isMobile = false }) => {
   }, []);
 
   // Use different hooks based on whether we're viewing by folder or tag
-  const folderPhotosQuery = useInfinitePhotos(currentFolder, {
-    field: sortOptions.field,
-    direction: sortOptions.direction,
-    randomSeed: sortOptions.field === 'random' ? sortOptions.randomSeed : undefined,
-    enabled: searchQuery.trim().length === 0 && !currentTag, // disable when searching or tagging
-  });
-
-  const tagPhotosQuery = usePhotosByTag({
-    tag: currentTag,
-    limit: 50,
-    sortField: sortOptions.field,
-    sortDirection: sortOptions.direction,
-    randomSeed: sortOptions.field === 'random' ? sortOptions.randomSeed : undefined,
-    enabled: !!currentTag, // Only enable when viewing by tag
-  });
-
-  // Use paginated search when there's a search query, otherwise use regular queries
-  const searchPhotosQuery = useSearchPhotos({
-    query: searchQuery,
-    type: filters.fileTypes.length > 0 ? filters.fileTypes[0] : null, // For now, just use first file type filter
-    limit: 50,
-    sortField: sortOptions.field,
-    sortDirection: sortOptions.direction,
-    randomSeed: sortOptions.field === 'random' ? sortOptions.randomSeed : undefined,
-    enabled: searchQuery.trim().length > 0 && !currentTag, // Disable search when in tag context
-    folderId: currentFolder,
-    tag: currentTag,
-  });
-
-  // No all-photos loading in grid; we keep pagination for performance
-
-  // Use the appropriate query based on current selection
-  const photosQuery =
-    currentTag || searchQuery.trim().length > 0
-      ? currentTag
-        ? tagPhotosQuery
-        : searchPhotosQuery
-      : folderPhotosQuery;
-  const { data: recursiveFolderCounts = {} } = useRecursiveFolderCounts();
-
-  // Extract files from the query - use paginated search results if available
-  let photos: PhotoMetadata[] = [];
-  let totalPhotos = 0;
-  let totalSize = 0;
-  if (searchQuery.trim().length > 0 && !currentTag) {
-    // Paginated search (not in tag context)
-    const searchPages =
-      (searchPhotosQuery.data?.pages as { photos: PhotoMetadata[]; total: number; totalSize: number }[]) ||
-      [];
-    photos = searchPages.flatMap((page) => page.photos || []);
-    totalPhotos =
-      searchPages.length > 0 && typeof searchPages[0].total === 'number' ? searchPages[0].total : 0;
-    totalSize =
-      searchPages.length > 0 && typeof searchPages[0].totalSize === 'number' ? searchPages[0].totalSize : 0;
-  } else if (currentTag) {
-    // Tag view (with or without search)
-    const tagPages =
-      (tagPhotosQuery.data?.pages as { photos: PhotoMetadata[]; total: number; totalSize: number }[]) || [];
-    photos = tagPages.flatMap((page) => page.photos || []);
-    totalPhotos = tagPages.length > 0 && typeof tagPages[0].total === 'number' ? tagPages[0].total : 0;
-    totalSize = tagPages.length > 0 && typeof tagPages[0].totalSize === 'number' ? tagPages[0].totalSize : 0;
-
-    // Debug logging
-  } else {
-    // Folder view
-    const folderPages = (folderPhotosQuery.data?.pages as PaginatedPhotosResponse[]) || [];
-    photos = folderPages.flatMap((page) => page.photos || []);
-    totalPhotos =
-      folderPages.length > 0 && typeof folderPages[0].total === 'number' ? folderPages[0].total : 0;
-    totalSize =
-      folderPages.length > 0 && typeof folderPages[0].totalSize === 'number' ? folderPages[0].totalSize : 0;
-
-    // Debug logging for folder view
-  }
-
-  // No virtual scrolling
-
-  let isFetchingNextPage =
-    searchQuery.trim().length > 0 && !currentTag
-      ? searchPhotosQuery.isFetchingNextPage
-      : currentTag
-        ? tagPhotosQuery.isFetchingNextPage
-        : folderPhotosQuery.isFetchingNextPage;
-  let hasNextPage =
-    searchQuery.trim().length > 0 && !currentTag
-      ? searchPhotosQuery.hasNextPage
-      : currentTag
-        ? tagPhotosQuery.hasNextPage
-        : folderPhotosQuery.hasNextPage;
-
-  // Compute effective hasNextPage for random explicitly from totals
-  const totalLoaded = useMemo(() => {
-    let pages;
-    if (searchQuery.trim().length > 0 && !currentTag) {
-      pages = searchPhotosQuery.data?.pages as { photos: PhotoMetadata[]; total: number }[] | undefined;
-    } else if (currentTag) {
-      pages = tagPhotosQuery.data?.pages as { photos: PhotoMetadata[]; total: number }[] | undefined;
-    } else {
-      pages = folderPhotosQuery.data?.pages as { photos: PhotoMetadata[]; total: number }[] | undefined;
-    }
-    if (!pages) return 0;
-    const seen = new Set<string>();
-    let count = 0;
-    for (const page of pages) {
-      for (const p of page.photos || []) {
-        if (!seen.has(p.id)) {
-          seen.add(p.id);
-          count++;
-        }
-      }
-    }
-
-    // Debug logging
-    if (currentTag) {
-    }
-
-    return count;
-  }, [
-    searchQuery,
-    currentTag,
-    searchPhotosQuery.data?.pages,
-    tagPhotosQuery.data?.pages,
-    folderPhotosQuery.data?.pages,
-  ]);
-  const totalAvailable = useMemo(() => {
-    let pages;
-    if (searchQuery.trim().length > 0 && !currentTag) {
-      pages = searchPhotosQuery.data?.pages as { photos: PhotoMetadata[]; total: number }[] | undefined;
-    } else if (currentTag) {
-      pages = tagPhotosQuery.data?.pages as { photos: PhotoMetadata[]; total: number }[] | undefined;
-    } else {
-      pages = folderPhotosQuery.data?.pages as { photos: PhotoMetadata[]; total: number }[] | undefined;
-    }
-    return pages && pages.length > 0 ? (typeof pages[0].total === 'number' ? pages[0].total : 0) : 0;
-  }, [
-    searchQuery,
-    currentTag,
-    searchPhotosQuery.data?.pages,
-    tagPhotosQuery.data?.pages,
-    folderPhotosQuery.data?.pages,
-  ]);
-  const effectiveHasNextPage =
-    sortOptions.field === 'random' || currentTag
-      ? totalLoaded < totalAvailable && totalAvailable > 0
-      : hasNextPage;
-
-  // Single viewport-filler for tag/search views. There used to be a second,
-  // near-identical effect here that also called fetchNextPage, so both could
-  // fire and duplicate page requests.
-  useEffect(() => {
-    if (detailedPhoto) return;
-    if (!currentTag && !searchQuery.trim()) return;
-    if (!effectiveHasNextPage) return;
-    if (fillingViewportRef.current) return;
-
-    const fill = () => {
-      if (detailedPhoto || (!currentTag && !searchQuery.trim())) {
-        fillingViewportRef.current = false;
-        return;
-      }
-      const nearBottom = document.documentElement.scrollHeight <= window.innerHeight + 100; // Reduced from 200
-      if (nearBottom && effectiveHasNextPage && !isFetchingNextPage) {
-        if (currentTag) {
-          tagPhotosQuery.fetchNextPage();
-        } else if (searchQuery.trim().length > 0) {
-          searchPhotosQuery.fetchNextPage();
-        }
-        // Add delay before next fill attempt instead of immediate requestAnimationFrame
-        setTimeout(() => {
-          if (fillingViewportRef.current) {
-            requestAnimationFrame(fill);
-          }
-        }, 100); // 100ms delay between fills
-      } else {
-        fillingViewportRef.current = false;
-      }
-    };
-
-    fillingViewportRef.current = true;
-    // Add initial delay before starting the fill process
-    setTimeout(() => {
-      if (fillingViewportRef.current) {
-        requestAnimationFrame(fill);
-      }
-    }, 200); // 200ms initial delay
-  }, [
-    currentTag,
-    searchQuery,
-    detailedPhoto,
-    effectiveHasNextPage,
+  const {
+    photos,
+    totalPhotos,
+    totalSize,
+    isLoading: loading,
+    isSearching,
     isFetchingNextPage,
-    tagPhotosQuery,
-    searchPhotosQuery,
-  ]);
+    effectiveHasNextPage,
+    fetchNextPage,
+    refetch: refetchActiveCollection,
+    error: activeError,
+  } = useActivePhotoCollection();
 
-  // Check if we're currently searching
-  const isSearching = searchQuery.trim().length > 0 && searchPhotosQuery.loading;
-
-  // Get total size from the appropriate query
-  // const totalSize = searchQuery.trim().length > 0
-  //   ? 0 // Fast search doesn't return total size yet
-  //   : currentTag
-  //   ? tagPhotosQuery.data?.pages[0]?.totalSize || 0
-  //   : photosQuery.data?.pages[0]?.totalSize || 0;
-
-  // Debug log (disabled for performance)
-  // console.log('PhotoGrid: currentTag =', currentTag, 'photos.length =', photos.length, 'totalPhotos =', totalPhotos);
-
-  // Debug: Check for duplicate photo IDs (disabled for performance)
-  // const rawPhotoIds = photos.map(p => p.id);
-  // const rawUniqueIds = [...new Set(rawPhotoIds)];
-  // if (rawPhotoIds.length !== rawUniqueIds.length) {
-  //   console.warn(`PhotoGrid: Found ${rawPhotoIds.length - rawUniqueIds.length} duplicate photo IDs`);
-  // }
+  const { data: recursiveFolderCounts = {} } = useRecursiveFolderCounts();
 
   // Minimum swipe distance (in px) - increased for better mobile UX
   const minSwipeDistance = 80;
-
-  const observerRef = useRef<IntersectionObserver | null>(null);
-  const loadMoreRef = useRef<HTMLDivElement | null>(null);
-  const scrollRafRef = useRef<number | null>(null);
-  const scrollHandlerFnRef = useRef<((e: Event) => void) | null>(null);
-  const suppressPaginationRef = useRef<boolean>(false);
-  const fillingViewportRef = useRef<boolean>(false);
-
-  useEffect(() => {
-    if (detailedPhoto) return; // pause observer while modal open
-    if (observerRef.current) {
-      observerRef.current.disconnect();
-    }
-    observerRef.current = new IntersectionObserver(
-      (entries) => {
-        if (entries[0].isIntersecting && effectiveHasNextPage && !isFetchingNextPage) {
-          if (suppressPaginationRef.current || detailedPhoto) return;
-          if (currentTag) {
-            tagPhotosQuery.fetchNextPage();
-          } else if (searchQuery.trim().length > 0) {
-            searchPhotosQuery.fetchNextPage();
-          } else {
-            folderPhotosQuery.fetchNextPage();
-          }
-        }
-      },
-      { rootMargin: `${SCROLL_LOAD_AHEAD}px 0px ${SCROLL_THRESHOLD}px 0px` },
-    );
-
-    if (loadMoreRef.current) {
-      observerRef.current.observe(loadMoreRef.current);
-    }
-
-    return () => {
-      if (observerRef.current) {
-        observerRef.current.disconnect();
-      }
-    };
-  }, [
-    detailedPhoto,
-    effectiveHasNextPage,
-    isFetchingNextPage,
-    currentTag,
-    searchQuery,
-    tagPhotosQuery,
-    searchPhotosQuery,
-    folderPhotosQuery,
-    photos.length,
-  ]);
-
-  // cleanup covered by the effect above
-
-  // Passive scroll-based load-ahead as a fallback so tall images don't block pagination
-  useEffect(() => {
-    if (detailedPhoto) return; // pause scroll-based prefetch while modal open
-    const onScroll = () => {
-      if (suppressPaginationRef.current || detailedPhoto) return;
-      if (scrollRafRef.current) cancelAnimationFrame(scrollRafRef.current);
-      scrollRafRef.current = requestAnimationFrame(() => {
-        const viewportBottom = window.scrollY + window.innerHeight;
-        const docHeight = document.documentElement.scrollHeight;
-        const distanceToBottom = docHeight - viewportBottom;
-        if (distanceToBottom <= SCROLL_LOAD_AHEAD && effectiveHasNextPage && !isFetchingNextPage) {
-          if (suppressPaginationRef.current || detailedPhoto) return;
-          if (currentTag) {
-            tagPhotosQuery.fetchNextPage();
-          } else if (searchQuery.trim().length > 0) {
-            searchPhotosQuery.fetchNextPage();
-          } else {
-            folderPhotosQuery.fetchNextPage();
-          }
-        }
-      });
-    };
-    scrollHandlerFnRef.current = onScroll as unknown as (e: Event) => void;
-    window.addEventListener(
-      'scroll',
-      scrollHandlerFnRef.current as EventListener,
-      { passive: true } as AddEventListenerOptions,
-    );
-    onScroll(); // initial check in case we start near bottom
-    return () => {
-      if (scrollHandlerFnRef.current) {
-        window.removeEventListener('scroll', scrollHandlerFnRef.current as EventListener);
-        scrollHandlerFnRef.current = null;
-      }
-      if (scrollRafRef.current) cancelAnimationFrame(scrollRafRef.current);
-      scrollRafRef.current = null;
-    };
-  }, [
-    detailedPhoto,
-    effectiveHasNextPage,
-    isFetchingNextPage,
-    currentTag,
-    searchQuery,
-    tagPhotosQuery,
-    searchPhotosQuery,
-    folderPhotosQuery,
-  ]);
-
-  // When opening detailed view, force-disconnect observer and remove scroll listener immediately
-  useEffect(() => {
-    if (!detailedPhoto) return;
-    // Suppress pagination immediately on open
-    suppressPaginationRef.current = true;
-    if (observerRef.current) {
-      observerRef.current.disconnect();
-    }
-    if (scrollHandlerFnRef.current) {
-      window.removeEventListener('scroll', scrollHandlerFnRef.current as EventListener);
-      scrollHandlerFnRef.current = null;
-    }
-    if (scrollRafRef.current) {
-      cancelAnimationFrame(scrollRafRef.current);
-      scrollRafRef.current = null;
-    }
-  }, [detailedPhoto]);
-
-  // When closing detailed view, re-enable pagination
-  useEffect(() => {
-    if (detailedPhoto) return;
-    // Re-enable after a short tick to avoid handling any residual scroll
-    const id = window.setTimeout(() => {
-      suppressPaginationRef.current = false;
-    }, 200);
-    return () => window.clearTimeout(id);
-  }, [detailedPhoto]);
 
   const onTouchStart = (e: React.TouchEvent) => {
     // Only handle single touch
@@ -577,23 +218,6 @@ export const PhotoGrid: React.FC<PhotoGridProps> = ({ isMobile = false }) => {
   const subfolderIds = useMemo(() => subfolders.map((folder) => folder.id), [subfolders]);
   const { thumbnails: folderThumbnails } = useFolderThumbnails(subfolderIds, !!folderThumbnailsEnabled);
 
-  // Update column width based on thumbnail size
-  useEffect(() => {
-    const getColumnWidth = () => {
-      // Larger column widths to match bigger files
-      switch (currentView.thumbnailSize) {
-        case 'small':
-          return '200px';
-        case 'large':
-          return '400px';
-        default:
-          return '300px';
-      }
-    };
-
-    setColumnWidth(getColumnWidth());
-  }, [currentView.thumbnailSize]);
-
   // Apply remaining client-side filters (tags and file types that aren't handled by backend search)
   const filteredPhotos = React.useMemo(() => {
     let filtered = photos;
@@ -656,7 +280,6 @@ export const PhotoGrid: React.FC<PhotoGridProps> = ({ isMobile = false }) => {
       }
       // Save scroll position and capture the exact on-screen order for navigation
       saveScrollPosition(window.scrollY);
-      suppressPaginationRef.current = true;
       useAppStore.getState().setNavigationList(filteredPhotosRef.current.map((p) => p.id));
       setDetailedPhoto(photo.id);
     },
@@ -671,12 +294,8 @@ export const PhotoGrid: React.FC<PhotoGridProps> = ({ isMobile = false }) => {
     setCurrentFolder(folderId);
   };
 
-  const handleViewChange = (type: 'grid' | 'list') => {
-    setCurrentView({ ...currentView, type });
-  };
-
-  const handleThumbnailSizeChange = (size: 'small' | 'medium' | 'large') => {
-    setCurrentView({ ...currentView, thumbnailSize: size });
+  const handleThumbnailSizeChange = (size: ThumbnailSize) => {
+    setCurrentView({ ...currentView, type: 'grid', thumbnailSize: size });
   };
 
   // Handle random sort retry
@@ -692,7 +311,7 @@ export const PhotoGrid: React.FC<PhotoGridProps> = ({ isMobile = false }) => {
     }
   };
 
-  const handleSortChange = (field: 'name' | 'date_created' | 'date_updated' | 'size' | 'type' | 'random') => {
+  const handleSortChange = (field: GridSortField) => {
     setSortOptions({ ...sortOptions, field });
     setSortDropdownOpen(false);
   };
@@ -757,7 +376,7 @@ export const PhotoGrid: React.FC<PhotoGridProps> = ({ isMobile = false }) => {
     const current = Number.parseInt(rawIndex, 10);
     if (!Number.isFinite(current)) return;
 
-    const columns = isMobile ? 2 : columnCountFor(window.innerWidth, currentView.thumbnailSize);
+    const columns = columnCountFor(window.innerWidth, currentView.thumbnailSize);
 
     let next: number;
     switch (event.key) {
@@ -788,6 +407,7 @@ export const PhotoGrid: React.FC<PhotoGridProps> = ({ isMobile = false }) => {
     if (bounded === current) return;
 
     setFocusedIndex(bounded);
+    virtualGridRef.current?.scrollToIndex(bounded);
     requestAnimationFrame(() => {
       document.querySelector<HTMLElement>(`[data-grid-index="${bounded}"]`)?.focus();
     });
@@ -808,23 +428,9 @@ export const PhotoGrid: React.FC<PhotoGridProps> = ({ isMobile = false }) => {
     [filteredPhotos],
   );
 
-  // Determine loading state from query hooks
-  let loading = false;
-  let queryError: string | null = null;
-  let retryQuery: () => void = () => undefined;
-  if (searchQuery.trim().length > 0) {
-    loading = searchPhotosQuery.loading;
-    queryError = searchPhotosQuery.error;
-    retryQuery = () => void searchPhotosQuery.refetch();
-  } else if (currentTag) {
-    loading = tagPhotosQuery.loading;
-    queryError = tagPhotosQuery.error;
-    retryQuery = () => void tagPhotosQuery.refetch();
-  } else {
-    loading = folderPhotosQuery.isLoading;
-    queryError = folderPhotosQuery.error?.message ?? null;
-    retryQuery = () => void folderPhotosQuery.refetch();
-  }
+  const queryError =
+    typeof activeError === 'string' ? activeError : (activeError?.message ?? null);
+  const retryQuery = () => void refetchActiveCollection();
 
   return (
     <div
@@ -843,80 +449,54 @@ export const PhotoGrid: React.FC<PhotoGridProps> = ({ isMobile = false }) => {
             <SearchBar className="flex-1" />
           </div>
 
-          {/* Right side: View controls - only show when there are files */}
-          {filteredPhotos.length > 0 && (
-            <div className="flex items-center gap-3 flex-shrink-0">
-              <div className={`flex border ${getAccentBorder(accentColor)} rounded-lg overflow-hidden`}>
-                <button
-                  type="button"
-                  aria-label="Grid view"
-                  aria-pressed={currentView.type === 'grid'}
-                  onClick={() => handleViewChange('grid')}
-                  className={`p-3 ${currentView.type === 'grid' ? `${getAccentColor(accentColor)} text-white` : 'bg-white dark:bg-gray-900 text-gray-600 dark:text-gray-300'} touch-manipulation`}
-                >
-                  <Grid className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  aria-label="List view"
-                  aria-pressed={currentView.type === 'list'}
-                  onClick={() => handleViewChange('list')}
-                  className={`p-3 ${currentView.type === 'list' ? `${getAccentColor(accentColor)} text-white` : 'bg-white dark:bg-gray-900 text-gray-600 dark:text-gray-300'} touch-manipulation`}
-                >
-                  <List className="w-4 h-4" />
-                </button>
-              </div>
-
-              {/* Thumbnail size slider */}
+          {/* Right side: View controls - keep stably mounted so toolbar layout never shifts while filtering */}
+          <div className="flex items-center gap-3 flex-shrink-0">
+            {/* Thumbnail size slider */}
+            <div className="flex items-center gap-2">
+              <span className={`text-sm ${getAccentText(accentColor)} hidden sm:inline`}>Size:</span>
               <div className="flex items-center gap-2">
-                <span className={`text-sm ${getAccentText(accentColor)} hidden sm:inline`}>Size:</span>
-                <div className="flex items-center gap-2">
-                  <span className={`text-xs ${getAccentText(accentColor)}`}>S</span>
-                  <input
-                    type="range"
-                    aria-label="Thumbnail size"
-                    aria-valuetext={currentView.thumbnailSize}
-                    min="1"
-                    max="3"
-                    value={
-                      currentView.thumbnailSize === 'small'
-                        ? 1
-                        : currentView.thumbnailSize === 'medium'
-                          ? 2
-                          : 3
-                    }
-                    onChange={(e) => {
-                      const size =
-                        e.target.value === '1' ? 'small' : e.target.value === '2' ? 'medium' : 'large';
-                      handleThumbnailSizeChange(size as 'small' | 'medium' | 'large');
-                    }}
-                    className={`w-20 sm:w-16 accent-${accentColor}-500 touch-manipulation`}
-                  />
-                  <span className={`text-xs ${getAccentText(accentColor)}`}>L</span>
-                </div>
+                <span className={`text-xs ${getAccentText(accentColor)}`}>XS</span>
+                <input
+                  type="range"
+                  aria-label="Thumbnail size"
+                  aria-valuetext={THUMBNAIL_SIZE_LABELS[currentView.thumbnailSize] ?? 'Medium'}
+                  min="1"
+                  max={THUMBNAIL_SIZE_STEPS.length}
+                  step="1"
+                  value={Math.max(1, THUMBNAIL_SIZE_STEPS.indexOf(currentView.thumbnailSize) + 1)}
+                  onChange={(e) => {
+                    const idx = Math.max(
+                      0,
+                      Math.min(THUMBNAIL_SIZE_STEPS.length - 1, Number(e.target.value) - 1),
+                    );
+                    handleThumbnailSizeChange(THUMBNAIL_SIZE_STEPS[idx]);
+                  }}
+                  className={`w-28 sm:w-32 accent-${accentColor}-500 touch-manipulation`}
+                />
+                <span className={`text-xs ${getAccentText(accentColor)}`}>XL</span>
               </div>
-
-              {/* Podcast Mode Toggle - only show when there are audio files and podcast mode is enabled in settings */}
-              {hasAudioFiles && enablePodcastMode && (
-                <button
-                  onClick={togglePodcastMode}
-                  className={`flex items-center gap-2 px-3 py-2 border ${getAccentBorder(accentColor)} rounded-lg transition-colors touch-manipulation ${
-                    podcastMode.enabled
-                      ? `${getAccentColor(accentColor)} text-white`
-                      : `bg-white dark:bg-gray-900 ${getAccentText(accentColor)} ${getAccentHover(accentColor)}`
-                  }`}
-                  title={
-                    podcastMode.enabled
-                      ? 'Podcast Mode: ON - Remembers playback position'
-                      : 'Podcast Mode: OFF - Start from beginning'
-                  }
-                >
-                  <Headphones className="w-4 h-4" />
-                  <span className="text-sm font-medium hidden sm:inline">Podcast Mode</span>
-                </button>
-              )}
             </div>
-          )}
+
+            {/* Podcast Mode Toggle - only show when there are audio files and podcast mode is enabled in settings */}
+            {hasAudioFiles && enablePodcastMode && (
+              <button
+                onClick={togglePodcastMode}
+                className={`flex items-center gap-2 px-3 py-2 border ${getAccentBorder(accentColor)} rounded-lg transition-colors touch-manipulation ${
+                  podcastMode.enabled
+                    ? `${getAccentColor(accentColor)} text-white`
+                    : `bg-white dark:bg-gray-900 ${getAccentText(accentColor)} ${getAccentHover(accentColor)}`
+                }`}
+                title={
+                  podcastMode.enabled
+                    ? 'Podcast Mode: ON - Remembers playback position'
+                    : 'Podcast Mode: OFF - Start from beginning'
+                }
+              >
+                <Headphones className="w-4 h-4" />
+                <span className="text-sm font-medium hidden sm:inline">Podcast Mode</span>
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
@@ -997,17 +577,10 @@ export const PhotoGrid: React.FC<PhotoGridProps> = ({ isMobile = false }) => {
               {sortDropdownOpen && (
                 <div className="absolute right-0 top-full mt-1 w-48 bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 rounded-lg shadow-lg z-10">
                   <div className="py-1">
-                    {[
-                      { field: 'name', label: 'Name (A-Z)' },
-                      { field: 'date_created', label: 'Date Created' },
-                      { field: 'date_updated', label: 'Date Updated' },
-                      { field: 'size', label: 'File Size' },
-                      { field: 'type', label: 'File Type' },
-                      { field: 'random', label: 'Random' },
-                    ].map((option) => (
+                    {GRID_SORT_OPTIONS.map((option) => (
                       <button
                         key={option.field}
-                        onClick={() => handleSortChange(option.field as any)}
+                        onClick={() => handleSortChange(option.field)}
                         className={`w-full text-left px-4 py-2 text-sm hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors ${
                           sortOptions.field === option.field
                             ? `${getAccentColor(accentColor)} text-white`
@@ -1081,59 +654,22 @@ export const PhotoGrid: React.FC<PhotoGridProps> = ({ isMobile = false }) => {
         </>
       )}
 
-      {/* File Grid - only show when there are files */}
+      {/* Virtualized File Grid - only show when there are files */}
       {!loading && !queryError && filteredPhotos.length > 0 && (
-        <>
-          {/* Mobile Two-Column Grid */}
-          {isMobile && currentView.type === 'grid' && (
-            <div className="grid grid-cols-2 gap-2 sm:gap-3 w-full">
-              {filteredPhotos.map((photo, index) => renderCard(photo, index))}
-              {isFetchingNextPage && (
-                <div className="col-span-2 flex items-center justify-center py-8">
-                  <div
-                    className={`animate-spin rounded-full h-8 w-8 border-b-2 ${getAccentColor(accentColor)}`}
-                  ></div>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Desktop File Grid (row-first masonry) */}
-          {!isMobile && currentView.type === 'grid' && (
-            <Masonry
-              breakpointCols={getMasonryBreakpoints(currentView.thumbnailSize)}
-              className="my-masonry-grid"
-              columnClassName="my-masonry-grid_column"
-            >
-              {filteredPhotos.map((photo, index) => renderCard(photo, index))}
-              {isFetchingNextPage && (
-                <div className="col-span-full flex items-center justify-center py-8">
-                  <div
-                    className={`animate-spin rounded-full h-8 w-8 border-b-2 ${getAccentColor(accentColor)}`}
-                  ></div>
-                </div>
-              )}
-            </Masonry>
-          )}
-
-          {/* List View */}
-          {currentView.type === 'list' && (
-            <div className="space-y-2">
-              {filteredPhotos.map((photo, index) => renderCard(photo, index))}
-              {isFetchingNextPage && (
-                <div className="flex items-center justify-center py-8">
-                  <div
-                    className={`animate-spin rounded-full h-8 w-8 border-b-2 ${getAccentColor(accentColor)}`}
-                  ></div>
-                </div>
-              )}
-            </div>
-          )}
-        </>
+        <VirtualizedPhotoGrid
+          photos={filteredPhotos}
+          thumbnailSize={currentView.thumbnailSize}
+          isMobile={isMobile}
+          showFilenames={false}
+          accentSpinnerClass={getAccentColor(accentColor)}
+          hasNextPage={effectiveHasNextPage}
+          isFetchingNextPage={isFetchingNextPage}
+          pausePagination={Boolean(detailedPhoto)}
+          onLoadMore={fetchNextPage}
+          renderCard={renderCard}
+          gridRef={virtualGridRef}
+        />
       )}
-
-      {/* Load more sentinel for pagination */}
-      <div ref={loadMoreRef} className="h-1" />
 
       {/* Empty state - only show when no files AND no subfolders */}
       {!loading && !queryError && filteredPhotos.length === 0 && subfolders.length === 0 && (

@@ -27,6 +27,7 @@ import {
 import { useShallow } from 'zustand/react/shallow';
 import './AudioPlayer.css';
 import { useAudio } from './AudioProvider';
+import type { PhotoMetadata } from '@/types';
 
 /** Two-digit hex alpha suffix for a 0..1 opacity value. */
 const alphaSuffix = (opacity: number): string =>
@@ -37,8 +38,8 @@ const alphaSuffix = (opacity: number): string =>
 interface AudioPlayerProps {
   isOpen: boolean;
   onClose: () => void;
-  currentAudio?: any;
-  playlist?: any[];
+  currentAudio?: PhotoMetadata | null;
+  playlist?: PhotoMetadata[];
   onNext?: () => void;
   onPrevious?: () => void;
 }
@@ -169,17 +170,9 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
       const barWidth = canvas.width / (barCount - 1);
       const accent = getAccentHex(accentColor);
       ctx.save();
-      ctx.strokeStyle =
-        accent +
-        Math.floor(visualizerSettings.visOpacity * 255)
-          .toString(16)
-          .padStart(2, '0');
+      ctx.strokeStyle = accent + alphaSuffix(visualizerSettings.visOpacity);
       ctx.lineWidth = 4;
-      ctx.shadowColor =
-        accent +
-        Math.floor(visualizerSettings.visOpacity * 0.53 * 255)
-          .toString(16)
-          .padStart(2, '0');
+      ctx.shadowColor = accent + alphaSuffix(visualizerSettings.visOpacity * 0.53);
       ctx.shadowBlur = visualizerSettings.visGlow;
       ctx.beginPath();
       for (let i = 0; i < barCount; i++) {

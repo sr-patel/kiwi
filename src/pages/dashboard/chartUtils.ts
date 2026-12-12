@@ -1,84 +1,6 @@
 import { formatBytes } from '@/utils/formatBytes';
 import type { DashboardStats } from './types';
 
-export const EXTENSION_GROUPS: Record<string, string> = {
-  jpg: 'Image',
-  jpeg: 'Image',
-  png: 'Image',
-  gif: 'Image',
-  webp: 'Image',
-  bmp: 'Image',
-  tiff: 'Image',
-  tif: 'Image',
-  avif: 'Image',
-  svg: 'Image',
-  heic: 'Image',
-  heif: 'Image',
-  jxl: 'Image',
-  ico: 'Image',
-  psd: 'Image',
-  raw: 'Image',
-  cr2: 'Image',
-  cr3: 'Image',
-  nef: 'Image',
-  arw: 'Image',
-  dng: 'Image',
-  orf: 'Image',
-  rw2: 'Image',
-  pef: 'Image',
-  raf: 'Image',
-  srw: 'Image',
-  nrw: 'Image',
-  sr2: 'Image',
-  '3fr': 'Image',
-  mrw: 'Image',
-  mp4: 'Video',
-  avi: 'Video',
-  mov: 'Video',
-  mkv: 'Video',
-  webm: 'Video',
-  m4v: 'Video',
-  flv: 'Video',
-  wmv: 'Video',
-  mpg: 'Video',
-  mpeg: 'Video',
-  '3gp': 'Video',
-  ts: 'Video',
-  m2ts: 'Video',
-  vob: 'Video',
-  ogv: 'Video',
-  mp3: 'Audio',
-  wav: 'Audio',
-  flac: 'Audio',
-  aac: 'Audio',
-  ogg: 'Audio',
-  opus: 'Audio',
-  m4a: 'Audio',
-  wma: 'Audio',
-  aiff: 'Audio',
-  alac: 'Audio',
-  pdf: 'Ebook',
-  epub: 'Ebook',
-  mobi: 'Ebook',
-  azw: 'Ebook',
-  azw3: 'Ebook',
-  cbz: 'Ebook',
-  cbr: 'Ebook',
-  fb2: 'Ebook',
-  txt: 'Document',
-  rtf: 'Document',
-  doc: 'Document',
-  docx: 'Document',
-  xls: 'Document',
-  xlsx: 'Document',
-  ppt: 'Document',
-  pptx: 'Document',
-  odt: 'Document',
-  ods: 'Document',
-  odp: 'Document',
-  md: 'Document',
-};
-
 export const GROUP_COLORS: Record<string, string> = {
   Image: '#3b82f6',
   Video: '#ef4444',
@@ -90,11 +12,7 @@ export const GROUP_COLORS: Record<string, string> = {
 
 export const ORIENTATION_COLORS = ['#3b82f6', '#8b5cf6', '#06b6d4'];
 
-export function getGroup(ext: string) {
-  return EXTENSION_GROUPS[ext.toLowerCase()] || 'Other';
-}
-
-export function formatMonthLabel(month: string) {
+function formatMonthLabel(month: string) {
   const [year, mon] = month.split('-');
   const date = new Date(Number(year), Number(mon) - 1, 1);
   return date.toLocaleDateString(undefined, { month: 'short', year: '2-digit' });
@@ -113,16 +31,6 @@ export function buildChartColors(accentHex: string) {
     '#6366f1',
     '#84cc16',
   ];
-}
-
-export function getTooltipStyle(theme: string) {
-  return {
-    backgroundColor: theme === 'dark' ? '#18181b' : '#fff',
-    borderColor: theme === 'dark' ? '#3f3f46' : '#e5e7eb',
-    color: theme === 'dark' ? '#f4f4f5' : '#18181b',
-    borderRadius: '0.5rem',
-    boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)',
-  };
 }
 
 export function getAxisColor(theme: string) {

@@ -17,10 +17,11 @@ describe('SQLite migrations', () => {
     const databasePath = path.join(temporaryDirectory, 'library.db');
     const database = new Database(databasePath);
     database.exec(`
-      CREATE TABLE photos(id TEXT PRIMARY KEY);
+      CREATE TABLE photos(id TEXT PRIMARY KEY, name TEXT, camera TEXT, annotation TEXT);
       CREATE TABLE tags(photo_id TEXT, tag TEXT);
       CREATE TABLE photo_folders(photo_id TEXT, folder_id TEXT);
-      INSERT INTO photos(id) VALUES ('kept');
+      INSERT INTO photos(id, name, camera, annotation) VALUES ('kept', 'Sunset', 'Leica', 'Beach');
+      INSERT INTO tags(photo_id, tag) VALUES ('kept', 'nature');
     `);
     database.close();
 
@@ -36,8 +37,11 @@ describe('SQLite migrations', () => {
     await writeFile(emptyPath, '');
     await expect(backupBeforeFirstMigration(emptyPath)).resolves.toBeNull();
     const migrated = new Database(databasePath, { readonly: true });
-    expect(migrated.prepare('SELECT COUNT(*) AS count FROM schema_migrations').get()).toEqual({ count: 1 });
+    expect(migrated.prepare('SELECT COUNT(*) AS count FROM schema_migrations').get()).toEqual({ count: 2 });
     expect(migrated.prepare('SELECT id FROM photos').get()).toEqual({ id: 'kept' });
+    expect(
+      migrated.prepare("SELECT name FROM photos_fts WHERE photos_fts MATCH '\"Sunset\"*'").get(),
+    ).toEqual({ name: 'Sunset' });
     migrated.close();
   });
 });

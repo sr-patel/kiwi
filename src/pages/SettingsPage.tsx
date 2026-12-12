@@ -30,7 +30,7 @@ const ACCENT_OPTIONS = [
   { name: 'Amber', value: 'amber' },
 ] as const;
 
-export const SettingsPage: React.FC = () => {
+const SettingsPage: React.FC = () => {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
 
@@ -41,6 +41,10 @@ export const SettingsPage: React.FC = () => {
     setAccentColor,
     useFolderThumbnails,
     setUseFolderThumbnails,
+    useTagThumbnails,
+    setUseTagThumbnails,
+    showTagHoverPreview,
+    setShowTagHoverPreview,
     enablePodcastMode,
     setEnablePodcastMode,
     requestPageSize,
@@ -51,6 +55,8 @@ export const SettingsPage: React.FC = () => {
     setAutoplayGifsInGrid,
     transitionEffect,
     setTransitionEffect,
+    detailScrollBehavior,
+    setDetailScrollBehavior,
     defaultLandingPage,
     setDefaultLandingPage,
   } = useAppStore();
@@ -146,6 +152,25 @@ export const SettingsPage: React.FC = () => {
                   />
                 </SettingsCard>
 
+                <SettingsCard title="Tags">
+                  <div className="space-y-4">
+                    <SettingsToggle
+                      label="Tag thumbnails"
+                      description="Show a thumbnail of a random image from each tag on the Tags page"
+                      checked={!!useTagThumbnails}
+                      onChange={setUseTagThumbnails}
+                      accentHex={accentHex}
+                    />
+                    <SettingsToggle
+                      label="Tag hover preview button"
+                      description="Show an info button on each tag that previews a random image when hovered"
+                      checked={!!showTagHoverPreview}
+                      onChange={setShowTagHoverPreview}
+                      accentHex={accentHex}
+                    />
+                  </div>
+                </SettingsCard>
+
                 <SettingsCard title="Audio">
                   <SettingsToggle
                     label="Podcast mode"
@@ -239,6 +264,52 @@ export const SettingsPage: React.FC = () => {
                     formatValue={(v) => `${v}%`}
                     accentHex={accentHex}
                   />
+
+                  <div className="mt-4 border-t border-border/60 pt-4 dark:border-border">
+                    <div className="mb-1 font-medium text-foreground">Scroll wheel behavior</div>
+                    <p className="mb-3 text-sm text-muted-foreground">
+                      Choose what scrolling on an image does in detailed view. Hold Ctrl to zoom or Shift to
+                      pan as an override.
+                    </p>
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      {(
+                        [
+                          {
+                            id: 'zoom',
+                            label: 'Zoom in / out',
+                            hint: 'Zooms smoothly toward your cursor',
+                          },
+                          {
+                            id: 'pan',
+                            label: 'Pan vertically',
+                            hint: 'Scrolls up & down when zoomed or overflowing',
+                          },
+                        ] as const
+                      ).map((option) => {
+                        const isSelected = (detailScrollBehavior ?? 'zoom') === option.id;
+                        return (
+                          <button
+                            key={option.id}
+                            type="button"
+                            onClick={() => setDetailScrollBehavior(option.id)}
+                            className={`flex flex-col items-start rounded-lg px-3.5 py-2.5 text-left transition-colors cursor-pointer ${
+                              isSelected
+                                ? 'text-white'
+                                : 'bg-muted text-foreground hover:bg-muted/80'
+                            }`}
+                            style={isSelected ? { backgroundColor: accentHex } : undefined}
+                          >
+                            <span className="text-sm font-medium">{option.label}</span>
+                            <span
+                              className={`text-xs ${isSelected ? 'text-white/80' : 'text-muted-foreground'}`}
+                            >
+                              {option.hint}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
 
                   <div className="mt-4 border-t border-border/60 pt-4 dark:border-border">
                     <div className="mb-3 font-medium text-foreground">Image transition</div>

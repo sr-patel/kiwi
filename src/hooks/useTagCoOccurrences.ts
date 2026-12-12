@@ -1,14 +1,15 @@
+import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { ForceGraphData, TagNetworkGraph } from '@/pages/network/types';
 import { kiwiApi } from '@/services/kiwiApi';
 import { queryKeys } from './queryKeys';
 
 export const DETAIL_PRESETS = [
-  { label: 'Overview', description: 'The largest recurring themes', minTagCount: 50, maxNodes: 120 },
-  { label: 'Balanced', description: 'A clear map with useful depth', minTagCount: 18, maxNodes: 280 },
-  { label: 'Broad', description: 'More specialised tags and groups', minTagCount: 8, maxNodes: 450 },
-  { label: 'Deep', description: 'Smaller themes across the library', minTagCount: 3, maxNodes: 650 },
-  { label: 'Everything', description: 'Every qualifying tag, up to 800', minTagCount: 1, maxNodes: 800 },
+  { label: 'Core (Top 40)', description: 'The main recurring themes', minTagCount: 12, maxNodes: 40 },
+  { label: 'Balanced (Up to 85)', description: 'A clear map with useful depth', minTagCount: 6, maxNodes: 85 },
+  { label: 'Detailed (Up to 160)', description: 'Deeper sub-clusters and niches', minTagCount: 4, maxNodes: 160 },
+  { label: 'Broad (Up to 320)', description: 'Wide library exploration', minTagCount: 2, maxNodes: 320 },
+  { label: 'Everything (Up to 650)', description: 'Full tag network', minTagCount: 1, maxNodes: 650 },
 ] as const;
 
 export type ConnectionStrength = 'focused' | 'balanced' | 'broad';
@@ -22,20 +23,16 @@ export const CONNECTION_PROFILES: Record<
   broad: { label: 'More links', minScore: 0.07, maxDegree: 8 },
 };
 
-export const DEFAULT_DETAIL_LEVEL = 1;
-export const DETAIL_THRESHOLDS = DETAIL_PRESETS.map((preset) => preset.minTagCount);
-export const MAX_NODES_BY_DETAIL = DETAIL_PRESETS.map((preset) => preset.maxNodes);
-
 function presetForDetailLevel(level: number) {
   const index = Math.min(Math.max(Math.round(level), 0), DETAIL_PRESETS.length - 1);
   return DETAIL_PRESETS[index];
 }
 
-export function minTagCountForDetailLevel(level: number): number {
+function minTagCountForDetailLevel(level: number): number {
   return presetForDetailLevel(level).minTagCount;
 }
 
-export function maxNodesForDetailLevel(level: number): number {
+function maxNodesForDetailLevel(level: number): number {
   return presetForDetailLevel(level).maxNodes;
 }
 
@@ -74,14 +71,18 @@ export function useTagCoOccurrences(
     refetchOnWindowFocus: false,
   });
 
-  const graphData: ForceGraphData | null = query.data
-    ? {
-        nodes: query.data.nodes,
-        links: query.data.links,
-        interLinks: query.data.interLinks,
-        clusters: query.data.clusters,
-      }
-    : null;
+  const graphData: ForceGraphData | null = useMemo(
+    () =>
+      query.data
+        ? {
+            nodes: query.data.nodes,
+            links: query.data.links,
+            interLinks: query.data.interLinks,
+            clusters: query.data.clusters,
+          }
+        : null,
+    [query.data],
+  );
 
   return {
     graphData,

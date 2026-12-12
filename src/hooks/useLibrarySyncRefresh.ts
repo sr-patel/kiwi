@@ -5,7 +5,7 @@ import { useAppStore } from '@/store';
 import { libraryService } from '@/services/libraryService';
 import { kiwiApi } from '@/services/kiwiApi';
 import type { FolderNode } from '@/types';
-import type { WatcherActivityEntry } from '@/pages/dashboard/types';
+import type { SyncStatus, WatcherActivityEntry } from '@/pages/dashboard/types';
 import { queryKeys } from './queryKeys';
 
 const TAG_ACTIVITY_TYPES = new Set(['photo_added', 'photo_updated', 'photo_removed', 'reconcile']);
@@ -39,11 +39,15 @@ export function useLibrarySyncRefresh(enabled: boolean) {
   const processedCountRef = useRef<number | null>(null);
   const initializedRef = useRef(false);
   const { currentFolder, setFolderTree, setCurrentFolder } = useAppStore();
+
+  const hasEventSource = typeof EventSource !== 'undefined';
+
+  // Fallback polling only when EventSource is unavailable (e.g. non-SSE test environments).
   const syncQuery = useQuery({
     queryKey: queryKeys.sync(),
     queryFn: ({ signal }) => kiwiApi.system.syncStatus(signal),
-    enabled,
-    refetchInterval: enabled ? 5_000 : false,
+    enabled: enabled && !hasEventSource,
+    refetchInterval: enabled && !hasEventSource ? 5_000 : false,
   });
 
   const refreshFolderTree = useCallback(async () => {
@@ -56,32 +60,63 @@ export function useLibrarySyncRefresh(enabled: boolean) {
     }
   }, [currentFolder, navigate, setCurrentFolder, setFolderTree]);
 
+  const handleSyncStatus = useCallback(
+    (data: SyncStatus) => {
+      if (!initializedRef.current) {
+        initializedRef.current = true;
+        processedCountRef.current = data.processedCount;
+        lastActivityIdRef.current = data.activityLog[0]?.id ?? null;
+        return;
+      }
+
+      const processedCountIncreased = data.processedCount > (processedCountRef.current ?? 0);
+      processedCountRef.current = data.processedCount;
+      const lastSeenId = lastActivityIdRef.current;
+      const newActivities =
+        lastSeenId === null
+          ? data.activityLog
+          : data.activityLog.filter((entry) => entry.id > lastSeenId);
+      lastActivityIdRef.current = data.activityLog[0]?.id ?? lastSeenId;
+
+      if (processedCountIncreased || shouldInvalidateTags(newActivities)) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.tags() });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.photos() });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard() });
+      }
+      if (shouldRefreshFolders(newActivities)) void refreshFolderTree();
+    },
+    [queryClient, refreshFolderTree],
+  );
+
+  // Subscribe to Server-Sent Events when available.
   useEffect(() => {
     if (!enabled) {
       initializedRef.current = false;
       return;
     }
-    const data = syncQuery.data;
-    if (!data) return;
-    if (!initializedRef.current) {
-      initializedRef.current = true;
-      processedCountRef.current = data.processedCount;
-      lastActivityIdRef.current = data.activityLog[0]?.id ?? null;
-      return;
-    }
+    if (!hasEventSource) return;
 
-    const processedCountIncreased = data.processedCount > (processedCountRef.current ?? 0);
-    processedCountRef.current = data.processedCount;
-    const lastSeenId = lastActivityIdRef.current;
-    const newActivities =
-      lastSeenId === null ? data.activityLog : data.activityLog.filter((entry) => entry.id > lastSeenId);
-    lastActivityIdRef.current = data.activityLog[0]?.id ?? lastSeenId;
+    const source = new EventSource('/api/sync/events');
+    const onSync = (event: MessageEvent<string>) => {
+      try {
+        const status = JSON.parse(event.data) as SyncStatus;
+        queryClient.setQueryData(queryKeys.sync(), status);
+        handleSyncStatus(status);
+      } catch {
+        // Ignore malformed SSE payloads
+      }
+    };
 
-    if (processedCountIncreased || shouldInvalidateTags(newActivities)) {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.tags() });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.photos() });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard() });
-    }
-    if (shouldRefreshFolders(newActivities)) void refreshFolderTree();
-  }, [enabled, queryClient, refreshFolderTree, syncQuery.data]);
+    source.addEventListener('sync', onSync as EventListener);
+    return () => {
+      source.removeEventListener('sync', onSync as EventListener);
+      source.close();
+    };
+  }, [enabled, handleSyncStatus, hasEventSource, queryClient]);
+
+  // Process fallback polling updates when EventSource is not present.
+  useEffect(() => {
+    if (!enabled || hasEventSource || !syncQuery.data) return;
+    handleSyncStatus(syncQuery.data);
+  }, [enabled, handleSyncStatus, hasEventSource, syncQuery.data]);
 }

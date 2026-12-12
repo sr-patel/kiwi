@@ -225,6 +225,13 @@ export const SearchQuerySchema = PaginationQuerySchema.extend({
   type: z.enum(['image', 'video', 'audio', 'document', 'unknown']).nullable().optional(),
   folderId: z.string().max(255).nullable().optional(),
   tag: z.string().max(500).nullable().optional(),
+  excludeTags: z.string().max(1000).nullable().optional(),
+  color: z
+    .string()
+    .regex(/^#?[0-9a-fA-F]{6}$/)
+    .nullable()
+    .optional(),
+  colorThreshold: boundedInteger(55, 10, 180).optional(),
 });
 
 export const TagNetworkQuerySchema = z.object({

@@ -5,7 +5,7 @@ import path from 'node:path';
 import request from 'supertest';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { LibraryContextManager } from '../src/library-context.mjs';
-import type { PhotoRecord } from '../src/legacy-types.mjs';
+import type { PhotoRecord } from '../src/db/types.mjs';
 import { createPhotoRouter } from '../src/routes/photo-routes.mjs';
 
 let temporaryDirectory: string | null = null;

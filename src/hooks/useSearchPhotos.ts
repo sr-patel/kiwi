@@ -1,4 +1,4 @@
-import { useInfiniteQuery, type InfiniteData } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, type InfiniteData } from '@tanstack/react-query';
 import type { PaginatedPhotosResponse } from '@/types';
 import { useAppStore } from '@/store';
 import { queryKeys } from '@/hooks/queryKeys';
@@ -12,6 +12,9 @@ interface UseSearchPhotosOptions {
   sortDirection?: 'asc' | 'desc';
   folderId?: string | null;
   tag?: string | null;
+  excludeTags?: readonly string[];
+  color?: string | null;
+  colorThreshold?: number;
   enabled?: boolean;
   randomSeed?: number;
 }
@@ -24,12 +27,16 @@ export function useSearchPhotos({
   sortDirection = 'desc',
   folderId = null,
   tag = null,
+  excludeTags = [],
+  color = null,
+  colorThreshold = 55,
   enabled = true,
   randomSeed,
 }: UseSearchPhotosOptions) {
   const requestPageSize = useAppStore((state) => state.requestPageSize);
   const pageSize = requestPageSize || limit;
   const trimmedQuery = query.trim();
+  const hasSearchOrFilter = trimmedQuery.length > 0 || Boolean(color) || excludeTags.length > 0;
   const result = useInfiniteQuery<
     PaginatedPhotosResponse,
     Error,
@@ -37,13 +44,24 @@ export function useSearchPhotos({
     ReturnType<typeof queryKeys.search>,
     number
   >({
-    queryKey: queryKeys.search(trimmedQuery, type, folderId, tag, sortField, sortDirection, randomSeed),
+    queryKey: queryKeys.search(
+      trimmedQuery,
+      type,
+      folderId,
+      tag,
+      sortField,
+      sortDirection,
+      randomSeed,
+      excludeTags,
+      color,
+      colorThreshold,
+    ),
     initialPageParam: 0,
-    enabled: enabled && trimmedQuery.length > 0,
+    enabled: enabled && hasSearchOrFilter,
     queryFn: ({ pageParam, signal }) =>
       photoApi.search(
         trimmedQuery,
-        { type, folderId, tag },
+        { type, folderId, tag, excludeTags, color, colorThreshold },
         {
           limit: pageSize,
           offset: pageParam,
@@ -55,6 +73,7 @@ export function useSearchPhotos({
       ),
     getNextPageParam: (page, pages) =>
       page.hasMore ? pages.reduce((count, current) => count + current.photos.length, 0) : undefined,
+    placeholderData: keepPreviousData,
     staleTime: 2 * 60_000,
   });
 

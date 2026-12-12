@@ -18,6 +18,9 @@ export const queryKeys = {
     sortField: string,
     direction: string,
     randomSeed?: number,
+    excludeTags?: readonly string[],
+    color?: string | null,
+    colorThreshold?: number,
   ) =>
     [
       ...queryKeys.photos(),
@@ -29,12 +32,16 @@ export const queryKeys = {
       sortField,
       direction,
       randomSeed ?? null,
+      excludeTags && excludeTags.length > 0 ? [...excludeTags].sort().join(',') : null,
+      color ?? null,
+      color ? (colorThreshold ?? 55) : null,
     ] as const,
   folderCounts: (recursive = false) => [...queryKeys.all, 'folder-counts', recursive] as const,
   folderThumbnail: (folderId: string) => [...queryKeys.all, 'folder-thumbnail', folderId] as const,
   folderThumbnails: (idsKey: string) => [...queryKeys.all, 'folder-thumbnails', idsKey] as const,
   tags: () => [...queryKeys.all, 'tags'] as const,
   tagCounts: () => [...queryKeys.tags(), 'counts'] as const,
+  tagThumbnails: () => [...queryKeys.tags(), 'thumbnails'] as const,
   tagNetwork: (minTagCount?: number, maxNodes?: number, connectionStrength?: string) =>
     [
       ...queryKeys.tags(),

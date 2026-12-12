@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { PhotoMetadata } from '@/types';
+import { PhotoMetadata, type ThumbnailSize } from '@/types';
 import { libraryService } from '@/services/libraryService';
 import { useAppStore } from '@/store';
 import { getAccentRing } from '@/utils/accentColors';
@@ -8,7 +8,7 @@ import { Play } from 'lucide-react';
 
 interface SimplePhotoCardProps {
   photo: PhotoMetadata;
-  size: 'small' | 'medium' | 'large';
+  size: ThumbnailSize;
   onOpen: (photo: PhotoMetadata) => void;
   isMobile?: boolean;
   isAboveFold?: boolean;
@@ -21,17 +21,21 @@ const MIN_ASPECT = 0.5;
 const MAX_ASPECT = 2.4;
 
 /** Server-rendered thumbnail widths per card size (matching the masonry columns). */
-const THUMBNAIL_WIDTHS_BY_SIZE = {
+const THUMBNAIL_WIDTHS_BY_SIZE: Record<ThumbnailSize, readonly [number, number]> = {
+  xs: [160, 320],
   small: [200, 400],
   medium: [300, 600],
   large: [400, 800],
-} as const;
+  xl: [500, 1000],
+};
 
-const THUMBNAIL_SIZES_BY_SIZE = {
-  small: '(max-width: 600px) 50vw, (max-width: 1200px) 16vw, 12vw',
+const THUMBNAIL_SIZES_BY_SIZE: Record<ThumbnailSize, string> = {
+  xs: '(max-width: 600px) 33vw, (max-width: 1200px) 12vw, 8vw',
+  small: '(max-width: 600px) 50vw, (max-width: 1200px) 15vw, 10vw',
   medium: '(max-width: 600px) 50vw, (max-width: 1200px) 25vw, 18vw',
   large: '(max-width: 600px) 50vw, (max-width: 1200px) 34vw, 26vw',
-} as const;
+  xl: '(max-width: 600px) 100vw, (max-width: 1200px) 50vw, 34vw',
+};
 
 /**
  * Cards are the most-rendered component in the app. This component used to

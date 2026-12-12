@@ -1,29 +1,11 @@
-import { createRequire } from 'node:module';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-
-const require = createRequire(import.meta.url);
-interface TestGraph {
-  version: number;
-  generatedAt: string;
-  nodes: Array<{ x: number; y: number }>;
-  clusters: Array<{ radius: number; hull: Array<{ x: number; y: number }> }>;
-  stats: Record<string, number> & { buildMs: number };
-  [key: string]: unknown;
-}
-
-const tagNetwork = require('../tagNetwork.cjs') as {
-  getTagNetworkGraph(database: object, options?: Record<string, number>): Promise<TestGraph>;
-  invalidateTagNetworkCache(): void;
-  __test: {
-    buildTagNetworkGraph(snapshot: object, options?: Record<string, number>): Promise<TestGraph>;
-    scoreEdges(
-      edges: Array<{ source: string; target: string; weight: number }>,
-      counts: Record<string, number>,
-      total: number,
-      options: { pmiThreshold: number; minScore: number },
-    ): Array<{ source: string; target: string; score: number }>;
-  };
-};
+import {
+  __test,
+  getTagNetworkGraph,
+  invalidateTagNetworkCache,
+  type TagNetworkGraph,
+} from '../src/tag-network.mjs';
+import { runTagNetworkWorker } from '../src/workers/worker-runner.mjs';
 
 const snapshot = {
   totalPhotos: 100,
@@ -40,17 +22,17 @@ const snapshot = {
   ],
 };
 
-function stableGraph(graph: TestGraph) {
+function stableGraph(graph: TagNetworkGraph) {
   return { ...graph, generatedAt: '<time>', stats: { ...graph.stats, buildMs: 0 } };
 }
 
 describe('tag atlas graph model', () => {
-  beforeEach(() => tagNetwork.invalidateTagNetworkCache());
+  beforeEach(() => invalidateTagNetworkCache());
 
-  it('produces stable communities and coordinates for identical data', async () => {
+  it('produces stable communities and coordinates for identical data', () => {
     const options = { minTagCount: 3, maxNodes: 20, minScore: 0.04, pmiThreshold: -10 };
-    const first = await tagNetwork.__test.buildTagNetworkGraph(snapshot, options);
-    const second = await tagNetwork.__test.buildTagNetworkGraph(snapshot, options);
+    const first = __test.buildTagNetworkGraph(snapshot, options);
+    const second = __test.buildTagNetworkGraph(snapshot, options);
 
     expect(stableGraph(first)).toEqual(stableGraph(second));
     expect(first.version).toBe(2);
@@ -60,7 +42,7 @@ describe('tag atlas graph model', () => {
   });
 
   it('discounts one-off coincidences while retaining repeated associations', () => {
-    const edges = tagNetwork.__test.scoreEdges(snapshot.rawEdges, snapshot.tagCounts, 100, {
+    const edges = __test.scoreEdges(snapshot.rawEdges, snapshot.tagCounts, 100, {
       pmiThreshold: -10,
       minScore: 0,
     });
@@ -78,16 +60,23 @@ describe('tag atlas graph model', () => {
     };
 
     await Promise.all([
-      tagNetwork.getTagNetworkGraph(database, { minTagCount: 3, minScore: 0.04 }),
-      tagNetwork.getTagNetworkGraph(database, { minTagCount: 3, minScore: 0.04 }),
+      getTagNetworkGraph(database, { minTagCount: 3, minScore: 0.04 }),
+      getTagNetworkGraph(database, { minTagCount: 3, minScore: 0.04 }),
     ]);
-    await tagNetwork.getTagNetworkGraph(database, { minTagCount: 10, minScore: 0.04 });
+    await getTagNetworkGraph(database, { minTagCount: 10, minScore: 0.04 });
 
     expect(database.getTagCounts).toHaveBeenCalledTimes(1);
     expect(database.getTagCoOccurrences).toHaveBeenCalledTimes(1);
 
-    tagNetwork.invalidateTagNetworkCache();
-    await tagNetwork.getTagNetworkGraph(database, { minTagCount: 3, minScore: 0.04 });
+    invalidateTagNetworkCache();
+    await getTagNetworkGraph(database, { minTagCount: 3, minScore: 0.04 });
     expect(database.getTagCounts).toHaveBeenCalledTimes(2);
+  });
+
+  it('computes identical graphs inside a worker thread', async () => {
+    const options = { minTagCount: 3, maxNodes: 20, minScore: 0.04, pmiThreshold: -10 };
+    const inProcess = __test.buildTagNetworkGraph(snapshot, options);
+    const inWorker = await runTagNetworkWorker(snapshot, options);
+    expect(stableGraph(inWorker)).toEqual(stableGraph(inProcess));
   });
 });

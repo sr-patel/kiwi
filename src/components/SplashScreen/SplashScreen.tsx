@@ -102,5 +102,3 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ visible, onClose }) 
     </div>
   );
 };
-
-export default SplashScreen;

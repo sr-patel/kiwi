@@ -48,6 +48,31 @@ export function createSystemRouter(context: LibraryContextManager): Router {
     response.json(context.watcherStatus());
   });
 
+  router.get('/sync/events', (request, response) => {
+    context.requireCurrent();
+    response.setHeader('Content-Type', 'text/event-stream');
+    response.setHeader('Cache-Control', 'no-cache, no-transform');
+    response.setHeader('Connection', 'keep-alive');
+    response.setHeader('X-Accel-Buffering', 'no');
+    response.flushHeaders();
+
+    const send = (status: ReturnType<LibraryContextManager['watcherStatus']>) => {
+      if (response.writableEnded) return;
+      response.write(`event: sync\ndata: ${JSON.stringify(status)}\n\n`);
+    };
+
+    send(context.watcherStatus());
+    const unsubscribe = context.subscribeToSyncStatus(send);
+    const keepalive = setInterval(() => {
+      if (!response.writableEnded) response.write(': keepalive\n\n');
+    }, 25_000);
+
+    request.on('close', () => {
+      clearInterval(keepalive);
+      unsubscribe();
+    });
+  });
+
   router.post('/database/refresh', async (request, response) => {
     context.requireCurrent();
     const body = parseInput(z.object({ source: z.literal('library').default('library') }), request.body);

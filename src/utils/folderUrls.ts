@@ -17,7 +17,7 @@ export interface FolderIndex {
 
 const indexCache = new WeakMap<FolderNode[], FolderIndex>();
 
-export const buildFolderIndex = (folderTree: FolderNode[]): FolderIndex => {
+const buildFolderIndex = (folderTree: FolderNode[]): FolderIndex => {
   const byId = new Map<string, FolderNode>();
   const parentById = new Map<string, string | null>();
   const walk = (folders: FolderNode[], parentId: string | null): void => {
@@ -61,7 +61,7 @@ export const generateFolderUrl = (folder: FolderNode, folderTree: FolderNode[]):
 };
 
 /** Path segments of a folder, resolved from the cached parent links (O(depth)). */
-export const getFolderPathById = (folderTree: FolderNode[], folderId: string): string[] => {
+const getFolderPathById = (folderTree: FolderNode[], folderId: string): string[] => {
   const { byId, parentById } = getFolderIndex(folderTree);
   const segments: string[] = [];
   let current: string | null | undefined = folderId;

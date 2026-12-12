@@ -4,7 +4,7 @@ import { Sidebar } from '@/components/Layout/Sidebar';
 import { PhotoGrid } from '@/components/PhotoGrid/PhotoGrid';
 import { useAppStore } from '@/store';
 import { libraryService } from '@/services/libraryService';
-import { Menu, Moon, Sun, Settings as SettingsIcon, Network } from 'lucide-react';
+import { Menu, Settings as SettingsIcon } from 'lucide-react';
 import { MotionConfig } from 'framer-motion';
 import { Logo } from '@/components/ui/Logo';
 import { IconButton } from '@/components/ui/IconButton';
@@ -26,6 +26,7 @@ import { kiwiApi } from '@/services/kiwiApi';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useShallow } from 'zustand/react/shallow';
 import { queryKeys } from '@/hooks/queryKeys';
+import { TagsPage } from '@/pages/TagsPage';
 import './App.css';
 
 // The viewer carries framer-motion and the zoom/pan/epub machinery, so it is
@@ -137,7 +138,6 @@ function App() {
     setCurrentLibraryPath,
     setIsLoading,
     theme,
-    toggleTheme,
     isMobile,
     setIsMobile,
     setCurrentFolder,
@@ -162,7 +162,6 @@ function App() {
       setCurrentLibraryPath: state.setCurrentLibraryPath,
       setIsLoading: state.setIsLoading,
       theme: state.theme,
-      toggleTheme: state.toggleTheme,
       isMobile: state.isMobile,
       setIsMobile: state.setIsMobile,
       setCurrentFolder: state.setCurrentFolder,
@@ -335,24 +334,11 @@ function App() {
                   )}
                   <div className="flex shrink-0 items-center gap-1">
                     <IconButton
-                      label="Open Tag Atlas"
-                      active={location.pathname === '/network'}
-                      onClick={() => navigate('/network')}
-                    >
-                      <Network className="size-5" />
-                    </IconButton>
-                    <IconButton
                       label="Open settings"
                       active={location.pathname === '/settings'}
                       onClick={() => navigate('/settings')}
                     >
                       <SettingsIcon className="size-5" />
-                    </IconButton>
-                    <IconButton
-                      label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
-                      onClick={toggleTheme}
-                    >
-                      {theme === 'dark' ? <Sun className="size-5" /> : <Moon className="size-5" />}
                     </IconButton>
                   </div>
                 </div>
@@ -387,6 +373,14 @@ function App() {
                         }
                       />
                       <Route path="/all" element={<AllFilesRoute isMobile={isMobile} />} />
+                      <Route
+                        path="/tags"
+                        element={
+                          <RouteWrapper>
+                            <TagsPage />
+                          </RouteWrapper>
+                        }
+                      />
                       <Route path="/folder/*" element={<FolderRoute isMobile={isMobile} />} />
                       <Route path="/tag/:tagPath" element={<TagRoute isMobile={isMobile} />} />
                       <Route
