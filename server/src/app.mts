@@ -112,6 +112,6 @@ export async function createApplication(): Promise<KiwiApplication> {
   };
   app.use(errorHandler);
 
-  await context.initialize();
+  await context.initialize({ backgroundSync: true });
   return { app, context };
 }
