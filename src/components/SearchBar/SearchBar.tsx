@@ -16,12 +16,23 @@ export const SearchBar: React.FC<SearchBarProps> = ({ className = '' }) => {
   const [excludedTags, setExcludedTags] = useState<string[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
   const debounceRef = useRef<number | null>(null);
+  const pendingQueryRef = useRef<string | null>(null);
 
+  // Flush (don't discard) a pending debounced query on unmount: navigating
+  // between routes unmounts this bar, and dropping the update would resurrect
+  // the previous search text in the newly mounted bar.
   useEffect(
     () => () => {
-      if (debounceRef.current) window.clearTimeout(debounceRef.current);
+      if (debounceRef.current) {
+        window.clearTimeout(debounceRef.current);
+        debounceRef.current = null;
+      }
+      if (pendingQueryRef.current !== null) {
+        setSearchQuery(pendingQueryRef.current);
+        pendingQueryRef.current = null;
+      }
     },
-    [],
+    [setSearchQuery],
   );
 
   // Parse search query to separate content, included tags (tag: / #), and excluded tags (-tag:)
@@ -82,7 +93,10 @@ export const SearchBar: React.FC<SearchBarProps> = ({ className = '' }) => {
     if (debounceRef.current) {
       window.clearTimeout(debounceRef.current);
     }
+    pendingQueryRef.current = newQuery;
     debounceRef.current = window.setTimeout(() => {
+      pendingQueryRef.current = null;
+      debounceRef.current = null;
       setSearchQuery(newQuery);
     }, 300);
   };
@@ -110,6 +124,7 @@ export const SearchBar: React.FC<SearchBarProps> = ({ className = '' }) => {
       window.clearTimeout(debounceRef.current);
       debounceRef.current = null;
     }
+    pendingQueryRef.current = null;
     setSearchQuery('');
     setFilters({ ...filters, tags: [], excludeTags: [], color: null });
   };

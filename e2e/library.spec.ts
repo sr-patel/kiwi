@@ -1,4 +1,4 @@
-import AxeBuilder from '@axe-core/playwright';
+﻿import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 
 test('browses, searches, paginates, and opens details with the keyboard', async ({ page }) => {
@@ -29,8 +29,15 @@ test('browses, searches, paginates, and opens details with the keyboard', async 
   const allFiles = page.getByRole('button', { name: 'All Files' });
   if (!(await allFiles.isVisible())) await page.getByRole('button', { name: 'Open navigation' }).click();
   await allFiles.click();
-  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-  await expect.poll(async () => page.getByRole('button', { name: /^Open Bird/ }).count()).toBeGreaterThan(50);
+  // The grid is virtualized: only a window of cards is in the DOM at a time.
+  // Scroll to the bottom (repeatedly, to trigger page fetches) until the last
+  // bird renders â€” proving pagination loaded every page.
+  await expect
+    .poll(async () => {
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+      return page.getByRole('button', { name: 'Open Bird 075' }).count();
+    })
+    .toBeGreaterThan(0);
 });
 
 test('has no serious or critical accessibility violations in the library shell', async ({
@@ -138,9 +145,17 @@ test('filters by multi-tag exclusion (+tag / -tag) and color palette swatches', 
   await expect(page.getByRole('button', { name: 'Open Bird 002' })).toBeHidden();
   await search.clear();
 
-  // Filter by Crimson color palette swatch (matches odd birds)
+  // Filter by Crimson color palette swatch (matches odd birds). Results sort
+  // newest-first, so Bird 001 renders at the end of the virtual window â€”
+  // scroll to the bottom to bring it into the DOM.
   await page.getByRole('button', { name: 'Filter by color palette' }).click();
   await page.getByRole('button', { name: 'Color Crimson' }).click();
+  await expect
+    .poll(async () => {
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+      return page.getByRole('button', { name: 'Open Bird 001' }).count();
+    })
+    .toBeGreaterThan(0);
   await expect(page.getByRole('button', { name: 'Open Bird 001' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Open Bird 002' })).toBeHidden();
   await page.getByRole('button', { name: 'Clear color filter' }).click();

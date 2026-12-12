@@ -378,7 +378,7 @@ export const ColorPaletteFilter: React.FC = () => {
         <div
           role="dialog"
           aria-label="Color palette filter"
-          className="absolute right-0 top-full z-30 mt-2 w-[300px] overflow-hidden rounded-2xl border border-gray-200 bg-white/95 p-3.5 shadow-2xl backdrop-blur-md dark:border-gray-700/90 dark:bg-gray-900/95"
+          className="absolute right-0 top-full z-30 mt-2 max-h-[min(70vh,560px)] w-[300px] overflow-y-auto overflow-x-hidden rounded-2xl border border-gray-200 bg-white/95 p-3.5 shadow-2xl backdrop-blur-md dark:border-gray-700/90 dark:bg-gray-900/95"
         >
           {/* Header */}
           <div className="mb-2.5 flex items-center justify-between">
