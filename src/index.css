@@ -171,6 +171,11 @@
     text-rendering: optimizeLegibility;
   }
 
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']) {
+    cursor: pointer;
+  }
+
   /* Only paint transitions on the shell; a universal rule forced style
      recalculation across every card on each store write. */
   body,

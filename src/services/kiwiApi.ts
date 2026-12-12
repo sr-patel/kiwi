@@ -70,6 +70,8 @@ export const kiwiApi = {
   tags: {
     list: (signal?: AbortSignal) => apiRequest('/api/tags', { schema: TagsSchema, signal }),
     counts: (signal?: AbortSignal) => apiRequest('/api/tags/counts', { schema: CountMapSchema, signal }),
+    thumbnails: (signal?: AbortSignal) =>
+      apiRequest('/api/tags/thumbnails', { schema: FolderThumbnailMapSchema, signal }),
     network: (parameters: URLSearchParams, signal?: AbortSignal) =>
       apiRequest(`/api/tags/network?${parameters}`, {
         schema: TagNetworkGraphSchema,

@@ -49,6 +49,16 @@ for (let index = 1; index <= 75; index++) {
         height: isFitFixture ? 800 : 1,
         folders: ['birds'],
         tags: ['bird', index % 2 ? 'odd' : 'even', theme, topic],
+        palettes:
+          index % 2
+            ? [
+                { color: [225, 29, 72], ratio: 52 },
+                { color: [244, 244, 245], ratio: 24 },
+              ]
+            : [
+                { color: [59, 130, 246], ratio: 58 },
+                { color: [39, 39, 42], ratio: 22 },
+              ],
       }),
     ),
   ]);

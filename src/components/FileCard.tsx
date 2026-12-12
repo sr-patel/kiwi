@@ -1,6 +1,6 @@
 import React, { useCallback } from 'react';
 import { Calendar, HardDrive, Play, BookOpen, FileText, Download, Headphones } from 'lucide-react';
-import { PhotoMetadata } from '@/types';
+import { PhotoMetadata, type ThumbnailSize } from '@/types';
 import { libraryService } from '@/services/libraryService';
 import { useAppStore } from '@/store';
 import { getAccentColor, getAccentRing, getAccentHex } from '@/utils/accentColors';
@@ -8,7 +8,7 @@ import { getFileTypeInfo, type FileCategory } from '@/utils/fileTypes';
 
 interface FileCardProps {
   file: PhotoMetadata;
-  size: 'small' | 'medium' | 'large';
+  size: ThumbnailSize;
   onOpen: (file: PhotoMetadata) => void;
   isMobile?: boolean;
   index?: number;
@@ -35,17 +35,21 @@ const formatResumeTime = (time: number): string => {
   return remainingMinutes > 0 ? `${hours}h ${remainingMinutes}m` : `${hours}h`;
 };
 
-const sizeClasses = {
+const sizeClasses: Record<ThumbnailSize, string> = {
+  xs: 'w-24 h-32',
   small: 'w-32 h-40',
-  large: 'w-64 h-80',
   medium: 'w-48 h-60',
-} as const;
+  large: 'w-64 h-80',
+  xl: 'w-72 h-96',
+};
 
-const iconClasses = {
+const iconClasses: Record<ThumbnailSize, string> = {
+  xs: 'text-xl',
   small: 'text-2xl',
-  large: 'text-4xl',
   medium: 'text-3xl',
-} as const;
+  large: 'text-4xl',
+  xl: 'text-5xl',
+};
 
 const FileCardImpl: React.FC<FileCardProps> = ({
   file,

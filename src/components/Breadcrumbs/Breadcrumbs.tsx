@@ -42,6 +42,18 @@ export const Breadcrumbs: React.FC = () => {
 
         <ChevronRight className="w-4 h-4 text-muted-foreground/60" />
         <button
+          onClick={() => {
+            setCurrentFolder(null);
+            setCurrentTag(null);
+            navigate('/tags');
+          }}
+          className="font-medium transition-colors hover:text-gray-900 dark:hover:text-gray-100"
+        >
+          Tags
+        </button>
+
+        <ChevronRight className="w-4 h-4 text-muted-foreground/60" />
+        <button
           onClick={() => navigate(tagBreadcrumb.url)}
           className={`font-medium text-gray-900 dark:text-gray-100 ${getAccentText(accentColor)}`}
         >

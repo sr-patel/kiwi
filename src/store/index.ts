@@ -15,7 +15,6 @@ export const useAppStore = create<AppStore>()(
       theme: 'light',
       isMobile: false,
       accentColor: 'kiwi',
-      settingsOpen: false,
       currentFolder: null,
       currentTag: null,
       folderTree: null,
@@ -25,14 +24,16 @@ export const useAppStore = create<AppStore>()(
       },
       filters: {
         tags: [],
+        excludeTags: [],
         fileTypes: [],
+        color: null,
+        colorThreshold: 55,
       },
       sortOptions: {
         field: 'date',
         direction: 'desc',
         randomSeed: undefined,
       },
-      selectedItems: [],
       detailedPhoto: null,
       searchQuery: '',
       // Captured navigation list of photo IDs from the grid at open time
@@ -62,13 +63,16 @@ export const useAppStore = create<AppStore>()(
 
       // UI Preferences
       useFolderThumbnails: false,
+      useTagThumbnails: false,
+      showTagHoverPreview: false,
       enablePodcastMode: false,
       defaultLandingPage: 'dashboard',
       requestPageSize: 50,
       infoBoxSize: 100, // Percentage size of info box (50-150%)
-      hideControlsWithInfoBox: false, // Hide top controls when info box is hidden
       autoplayGifsInGrid: false,
       transitionEffect: 'slide',
+      detailViewMode: 'fit',
+      detailScrollBehavior: 'zoom',
 
       tagNetworkSettings: {
         detailLevel: 1,
@@ -76,7 +80,10 @@ export const useAppStore = create<AppStore>()(
         zoomLevel: 1,
         connectionStrength: 'balanced',
         showLabels: true,
+        panelSize: 'compact',
       },
+
+      dashboardAnalyticsTab: 'overview',
 
       // Visualizer Settings
       visualizerSettings: {
@@ -97,20 +104,22 @@ export const useAppStore = create<AppStore>()(
       setIsMobile: (isMobile: boolean) => set({ isMobile }),
       setAccentColor: (color: AppState['accentColor']) => set({ accentColor: color }),
       setUseFolderThumbnails: (value: boolean) => set({ useFolderThumbnails: value }),
+      setUseTagThumbnails: (value: boolean) => set({ useTagThumbnails: value }),
+      setShowTagHoverPreview: (value: boolean) => set({ showTagHoverPreview: value }),
       setEnablePodcastMode: (value: boolean) => set({ enablePodcastMode: value }),
       setDefaultLandingPage: (page: 'dashboard' | 'all') => set({ defaultLandingPage: page }),
       setAutoplayGifsInGrid: (value: boolean) => set({ autoplayGifsInGrid: value }),
       setRequestPageSize: (size: number) =>
         set({ requestPageSize: Math.max(10, Math.min(500, Math.floor(size))) }),
       setInfoBoxSize: (size: number) => set({ infoBoxSize: Math.max(50, Math.min(150, Math.floor(size))) }),
-      setHideControlsWithInfoBox: (value: boolean) => set({ hideControlsWithInfoBox: value }),
       setTransitionEffect: (effect) => set({ transitionEffect: effect }),
+      setDetailViewMode: (mode) => set({ detailViewMode: mode }),
+      setDetailScrollBehavior: (behavior) => set({ detailScrollBehavior: behavior }),
       setTagNetworkSettings: (partial) =>
         set((state) => ({
           tagNetworkSettings: { ...state.tagNetworkSettings, ...partial },
         })),
-      setSettingsOpen: (open: boolean) => set({ settingsOpen: open }),
-
+      setDashboardAnalyticsTab: (tab) => set({ dashboardAnalyticsTab: tab }),
       setCurrentFolder: (folderId: string | null) => {
         set({ currentFolder: folderId });
       },
@@ -121,8 +130,17 @@ export const useAppStore = create<AppStore>()(
 
       setFolderTree: (tree: FolderNode[] | null) => set({ folderTree: tree }),
 
-      setCurrentView: (view) => set({ currentView: view }),
-      setFilters: (filters) => set({ filters }),
+      setCurrentView: (view) => set({ currentView: { ...view, type: 'grid' } }),
+      setFilters: (filters) =>
+        set((state) => ({
+          filters: {
+            tags: filters.tags,
+            excludeTags: filters.excludeTags ?? [],
+            fileTypes: filters.fileTypes,
+            color: filters.color ?? null,
+            colorThreshold: filters.colorThreshold ?? state.filters.colorThreshold ?? 55,
+          },
+        })),
       setSortOptions: (sortOptions) => set({ sortOptions }),
       // Helper to refresh random order consistently across app
       shuffleRandomOrder: () =>
@@ -131,14 +149,6 @@ export const useAppStore = create<AppStore>()(
             ...state.sortOptions,
             randomSeed: Date.now(),
           },
-        })),
-
-      setSelectedItems: (items: string[]) => set({ selectedItems: items }),
-      toggleSelectedItem: (itemId: string) =>
-        set((state) => ({
-          selectedItems: state.selectedItems.includes(itemId)
-            ? state.selectedItems.filter((id) => id !== itemId)
-            : [...state.selectedItems, itemId],
         })),
 
       setDetailedPhoto: (photoId: string | null) => {
@@ -359,13 +369,17 @@ export const useAppStore = create<AppStore>()(
         podcastMode: state.podcastMode,
         visualizerSettings: state.visualizerSettings, // Persist visualizer settings
         useFolderThumbnails: state.useFolderThumbnails,
+        useTagThumbnails: state.useTagThumbnails,
+        showTagHoverPreview: state.showTagHoverPreview,
         enablePodcastMode: state.enablePodcastMode,
         defaultLandingPage: state.defaultLandingPage,
         requestPageSize: state.requestPageSize,
         infoBoxSize: state.infoBoxSize,
-        hideControlsWithInfoBox: state.hideControlsWithInfoBox,
         transitionEffect: state.transitionEffect,
+        detailViewMode: state.detailViewMode,
+        detailScrollBehavior: state.detailScrollBehavior,
         tagNetworkSettings: state.tagNetworkSettings,
+        dashboardAnalyticsTab: state.dashboardAnalyticsTab,
         audioPlayer: {
           volume: state.audioPlayer.volume,
           isMuted: state.audioPlayer.isMuted,

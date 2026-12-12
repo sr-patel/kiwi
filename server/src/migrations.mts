@@ -1,6 +1,7 @@
 import { mkdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import Database from 'better-sqlite3';
+import { ensureFtsSchema } from './db/search-repo.mjs';
 import { logger } from './logger.mjs';
 
 interface Migration {
@@ -19,6 +20,13 @@ const migrations: Migration[] = [
         CREATE INDEX IF NOT EXISTS idx_tags_tag_photo_id_v2 ON tags(tag, photo_id);
         CREATE INDEX IF NOT EXISTS idx_photo_folders_folder_photo_v2 ON photo_folders(folder_id, photo_id);
       `);
+    },
+  },
+  {
+    version: 2,
+    name: 'add_photos_fts5',
+    run(database) {
+      ensureFtsSchema(database);
     },
   },
 ];

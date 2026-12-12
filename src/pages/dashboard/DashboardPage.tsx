@@ -1,21 +1,62 @@
-import React, { Suspense, lazy } from 'react';
-import { Database, RefreshCw, Settings } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import React, { Suspense, lazy, useState } from 'react';
+import { Database, RefreshCw, Search, Settings, Shuffle } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '@/store';
 import { getAccentHex } from '@/utils/accentColors';
 import { useDashboardData } from './useDashboardData';
 import { DashboardStatCards } from './DashboardStatCards';
 import { DashboardFileTypes } from './DashboardFileTypes';
-import { WelcomeBanner } from '@/components/WelcomeBanner/WelcomeBanner';
+import { DashboardHighlights } from './DashboardHighlights';
 
 const DashboardCharts = lazy(() =>
   import('./DashboardCharts').then((module) => ({ default: module.DashboardCharts })),
 );
 
-export const DashboardPage: React.FC = () => {
-  const { accentColor, theme } = useAppStore();
+const DashboardPage: React.FC = () => {
+  const navigate = useNavigate();
+  const {
+    accentColor,
+    theme,
+    setCurrentFolder,
+    setCurrentTag,
+    setSearchQuery,
+    setFilters,
+    setSortOptions,
+  } = useAppStore(
+    useShallow((state) => ({
+      accentColor: state.accentColor,
+      theme: state.theme,
+      setCurrentFolder: state.setCurrentFolder,
+      setCurrentTag: state.setCurrentTag,
+      setSearchQuery: state.setSearchQuery,
+      setFilters: state.setFilters,
+      setSortOptions: state.setSortOptions,
+    })),
+  );
   const accentHex = getAccentHex(accentColor);
   const { stats, loading, refreshing, error, lastUpdated, refresh } = useDashboardData();
+  const [quickSearch, setQuickSearch] = useState('');
+
+  const handleQuickSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = quickSearch.trim();
+    if (!trimmed) return;
+    setCurrentFolder(null);
+    setCurrentTag(null);
+    setFilters({ tags: [], fileTypes: [] });
+    setSearchQuery(trimmed);
+    navigate('/all');
+  };
+
+  const handleJumpRandom = () => {
+    setCurrentFolder(null);
+    setCurrentTag(null);
+    setSearchQuery('');
+    setFilters({ tags: [], fileTypes: [] });
+    setSortOptions({ field: 'random', direction: 'desc', randomSeed: Date.now() });
+    navigate('/all');
+  };
 
   if (loading) {
     return (
@@ -42,11 +83,11 @@ export const DashboardPage: React.FC = () => {
 
   return (
     <div className="p-6 max-w-[1800px] mx-auto space-y-6 animate-fade-in pb-20">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold text-foreground mb-1">Dashboard</h1>
           <p className="text-muted-foreground">
-            Library statistics and analytics
+            Library overview, highlights, and analytics
             {lastUpdated && (
               <span className="ml-2 text-xs text-muted-foreground">
                 · Updated {lastUpdated.toLocaleTimeString()}
@@ -54,18 +95,45 @@ export const DashboardPage: React.FC = () => {
             )}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+
+        <div className="flex flex-wrap items-center gap-2">
+          <form
+            onSubmit={handleQuickSearch}
+            className="flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-1.5 focus-within:ring-2"
+          >
+            <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
+            <input
+              type="text"
+              value={quickSearch}
+              onChange={(e) => setQuickSearch(e.target.value)}
+              placeholder="Search library…"
+              aria-label="Search library"
+              className="w-40 sm:w-52 border-0 bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
+            />
+          </form>
+
+          <button
+            type="button"
+            onClick={handleJumpRandom}
+            className="inline-flex cursor-pointer items-center gap-2 px-3.5 py-2 rounded-lg border border-border bg-card text-sm font-medium text-foreground hover:bg-muted/60 dark:hover:bg-muted transition-colors"
+          >
+            <Shuffle className="w-4 h-4" />
+            Random
+          </button>
+
           <Link
             to="/settings"
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-border bg-card text-sm font-medium text-foreground hover:bg-muted/60 dark:hover:bg-muted transition-colors"
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-border bg-card text-sm font-medium text-foreground hover:bg-muted/60 dark:hover:bg-muted transition-colors"
           >
             <Settings className="w-4 h-4" />
             Settings
           </Link>
+
           <button
+            type="button"
             onClick={() => refresh()}
             disabled={refreshing}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-border bg-card text-sm font-medium text-foreground hover:bg-muted/60 dark:hover:bg-muted disabled:opacity-50 transition-colors"
+            className="inline-flex cursor-pointer items-center gap-2 px-3.5 py-2 rounded-lg border border-border bg-card text-sm font-medium text-foreground hover:bg-muted/60 dark:hover:bg-muted disabled:opacity-50 transition-colors"
           >
             <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
             Refresh
@@ -75,7 +143,7 @@ export const DashboardPage: React.FC = () => {
 
       <DashboardStatCards stats={stats} accentHex={accentHex} />
 
-      <WelcomeBanner />
+      <DashboardHighlights stats={stats} accentHex={accentHex} />
 
       <DashboardFileTypes stats={stats} />
 

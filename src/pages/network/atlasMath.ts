@@ -18,10 +18,10 @@ export interface AtlasBounds {
   maxY: number;
 }
 
-export const MIN_ATLAS_SCALE = 0.08;
-export const MAX_ATLAS_SCALE = 5;
+const MIN_ATLAS_SCALE = 0.08;
+const MAX_ATLAS_SCALE = 8;
 
-export function clampAtlasScale(scale: number): number {
+function clampAtlasScale(scale: number): number {
   return Math.min(MAX_ATLAS_SCALE, Math.max(MIN_ATLAS_SCALE, scale));
 }
 

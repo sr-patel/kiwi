@@ -10,13 +10,15 @@ import {
   Music,
   FileText,
   LayoutDashboard,
+  Network,
+  Tag,
 } from 'lucide-react';
 import { FolderNode } from '@/types';
 import { useAppStore } from '@/store';
 import { useShallow } from 'zustand/react/shallow';
 import { getAccentText, getAccentSelected, getAccentBorder } from '@/utils/accentColors';
 import { useRecursiveFolderCounts, useTotalPhotoCount } from '@/hooks/useInfinitePhotos';
-import { TagSearch } from '@/components/TagSearch/TagSearch';
+import { useTags } from '@/hooks/useTags';
 import { generateFolderUrl } from '@/utils/folderUrls';
 
 interface FolderTreeProps {
@@ -86,6 +88,7 @@ const FolderItemImpl: React.FC<FolderItemProps> = ({
   return (
     <div>
       <div
+        onClick={handleSelect}
         className={`
           flex items-center gap-2 px-3 py-2 text-sm cursor-pointer rounded-md transition-colors
           ${
@@ -102,7 +105,7 @@ const FolderItemImpl: React.FC<FolderItemProps> = ({
             onClick={handleToggle}
             aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${folder.name}`}
             aria-expanded={isExpanded}
-            className="p-1 hover:bg-gray-200 dark:hover:bg-gray-800 rounded text-gray-500 dark:text-gray-400"
+            className="cursor-pointer p-1 hover:bg-gray-200 dark:hover:bg-gray-800 rounded text-gray-500 dark:text-gray-400"
           >
             {isExpanded ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
           </button>
@@ -111,9 +114,12 @@ const FolderItemImpl: React.FC<FolderItemProps> = ({
 
         <button
           type="button"
-          onClick={handleSelect}
+          onClick={(e) => {
+            e.stopPropagation();
+            handleSelect();
+          }}
           aria-current={isSelected ? 'page' : undefined}
-          className="flex min-w-0 flex-1 items-center gap-2 text-left"
+          className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left"
         >
           <div
             className={`
@@ -159,29 +165,36 @@ export const FolderTree: React.FC<FolderTreeProps> = ({
   onFolderSelect,
   onTagSelect,
 }) => {
-  const { accentColor, setCurrentFolder, setCurrentTag, defaultLandingPage } = useAppStore(
-    useShallow((state) => ({
-      accentColor: state.accentColor,
-      setCurrentFolder: state.setCurrentFolder,
-      setCurrentTag: state.setCurrentTag,
-      defaultLandingPage: state.defaultLandingPage,
-    })),
-  );
+  const { accentColor, setCurrentFolder, setCurrentTag, defaultLandingPage, isMobile, setSidebarOpen } =
+    useAppStore(
+      useShallow((state) => ({
+        accentColor: state.accentColor,
+        setCurrentFolder: state.setCurrentFolder,
+        setCurrentTag: state.setCurrentTag,
+        defaultLandingPage: state.defaultLandingPage,
+        isMobile: state.isMobile,
+        setSidebarOpen: state.setSidebarOpen,
+      })),
+    );
   const navigate = useNavigate();
   const location = useLocation();
   const isDashboard = location.pathname === '/dashboard';
+  const isNetworkPage = location.pathname === '/network';
+  const isSettingsPage = location.pathname === '/settings';
+  const isTagsPage = !isNetworkPage && (location.pathname === '/tags' || Boolean(currentTag));
   const isAllFiles =
     location.pathname === '/all' ||
     (location.pathname === '/' && defaultLandingPage !== 'dashboard') ||
-    (currentFolderId === null && !currentTag && !isDashboard);
+    (currentFolderId === null && !currentTag && !isDashboard && !isTagsPage && !isNetworkPage && !isSettingsPage);
 
-  const { data: folderCounts = {}, isLoading: isLoadingCounts } = useRecursiveFolderCounts();
+  const { data: folderCounts = {} } = useRecursiveFolderCounts();
   const { data: totalPhotoCount = 0, isLoading: isLoadingTotalCount } = useTotalPhotoCount();
+  const { data: allTags = [], isLoading: isLoadingTags } = useTags();
 
   return (
     <div className="flex h-full min-h-0 w-full flex-1 flex-col">
-      {/* Folders group */}
-      <div className="mb-2 shrink-0 overflow-y-auto">
+      {/* Navigation and Folders */}
+      <div className="flex-1 min-h-0 overflow-y-auto">
         <div className="px-3 py-1 text-xs font-bold uppercase text-gray-500 dark:text-gray-400">
           Navigation
         </div>
@@ -198,11 +211,8 @@ export const FolderTree: React.FC<FolderTreeProps> = ({
             }
           `}
           onClick={() => {
-            setCurrentFolder(null);
-            setCurrentTag(null);
             navigate('/dashboard');
-            onFolderSelect(null);
-            onTagSelect(null);
+            if (isMobile) setSidebarOpen(false);
           }}
           aria-current={isDashboard ? 'page' : undefined}
         >
@@ -218,7 +228,7 @@ export const FolderTree: React.FC<FolderTreeProps> = ({
         <button
           type="button"
           className={`
-            flex w-full items-center gap-2 px-3 py-2 text-left text-sm cursor-pointer rounded-md transition-colors mb-4
+            flex w-full items-center gap-2 px-3 py-2 text-left text-sm cursor-pointer rounded-md transition-colors mb-1
             ${
               isAllFiles
                 ? `${getAccentSelected(accentColor)} border ${getAccentBorder(accentColor)}`
@@ -247,6 +257,61 @@ export const FolderTree: React.FC<FolderTreeProps> = ({
           )}
         </button>
 
+        {/* Dedicated Tags page */}
+        <button
+          type="button"
+          className={`
+            flex w-full items-center gap-2 px-3 py-2 text-left text-sm cursor-pointer rounded-md transition-colors mb-1
+            ${
+              isTagsPage
+                ? `${getAccentSelected(accentColor)} border ${getAccentBorder(accentColor)}`
+                : 'hover:bg-gray-100 dark:hover:bg-gray-900 text-gray-700 dark:text-gray-200'
+            }
+          `}
+          onClick={() => {
+            navigate('/tags');
+            if (isMobile) setSidebarOpen(false);
+          }}
+          aria-current={location.pathname === '/tags' ? 'page' : undefined}
+        >
+          <Tag
+            className={`w-4 h-4 ${
+              isTagsPage ? getAccentText(accentColor) : 'text-gray-500 dark:text-gray-400'
+            }`}
+          />
+          <span className="font-medium">Tags</span>
+          {!isLoadingTags && (
+            <span className="text-xs text-gray-500 dark:text-gray-400 ml-auto bg-gray-100 dark:bg-gray-800 px-2 py-1 rounded-full">
+              {allTags.length}
+            </span>
+          )}
+        </button>
+
+        {/* Dedicated Tag Atlas page */}
+        <button
+          type="button"
+          className={`
+            flex w-full items-center gap-2 px-3 py-2 text-left text-sm cursor-pointer rounded-md transition-colors mb-4
+            ${
+              isNetworkPage
+                ? `${getAccentSelected(accentColor)} border ${getAccentBorder(accentColor)}`
+                : 'hover:bg-gray-100 dark:hover:bg-gray-900 text-gray-700 dark:text-gray-200'
+            }
+          `}
+          onClick={() => {
+            navigate('/network');
+            if (isMobile) setSidebarOpen(false);
+          }}
+          aria-current={isNetworkPage ? 'page' : undefined}
+        >
+          <Network
+            className={`w-4 h-4 ${
+              isNetworkPage ? getAccentText(accentColor) : 'text-gray-500 dark:text-gray-400'
+            }`}
+          />
+          <span className="font-medium">Tag Atlas</span>
+        </button>
+
         <div className="px-3 py-1 text-xs font-bold uppercase text-gray-500 dark:text-gray-400">Folders</div>
         {/* Folder tree */}
         {folders.map((folder) => (
@@ -262,9 +327,6 @@ export const FolderTree: React.FC<FolderTreeProps> = ({
             folderTree={folders}
           />
         ))}
-      </div>
-      <div className="flex min-h-0 flex-1 flex-col">
-        <TagSearch currentTag={currentTag} onTagSelect={onTagSelect} />
       </div>
     </div>
   );

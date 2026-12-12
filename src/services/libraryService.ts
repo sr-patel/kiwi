@@ -73,10 +73,6 @@ class LibraryService {
     return new Date(timestamp).toLocaleDateString();
   }
 
-  async loadFolderCounts(): Promise<{ [folderId: string]: number }> {
-    return kiwiApi.folders.counts();
-  }
-
   async loadRecursiveFolderCounts(): Promise<{ [folderId: string]: number }> {
     return kiwiApi.folders.counts(true);
   }

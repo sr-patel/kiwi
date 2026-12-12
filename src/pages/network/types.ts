@@ -5,11 +5,9 @@ import type {
   TagNetworkNode as SharedTagNetworkNode,
 } from '@kiwi/contracts';
 
-export type TagCluster = SharedTagCluster;
+type TagCluster = SharedTagCluster;
 export type TagNetworkNode = SharedTagNetworkNode;
 export type TagNetworkLink = SharedTagNetworkLink;
-
-export type TagCoOccurrenceEdge = TagNetworkLink;
 
 export type TagNetworkGraph = SharedTagNetworkGraph;
 

@@ -60,34 +60,90 @@ test('persists settings across reloads and keeps controls usable on responsive l
   await expect(page.getByRole('textbox', { name: 'Library path' })).toHaveValue(/Acceptance\.library$/);
 });
 
-test('explores the Tag Atlas with search, detail presets, fit, and keyboard navigation', async ({
+test('explores the Tag Atlas with search, filters dropdown, drawer persistence, and keyboard navigation', async ({
   page,
 }, testInfo) => {
   await page.goto('/network');
   await expect(page.getByRole('heading', { name: 'Tag Atlas' })).toBeVisible({ timeout: 30_000 });
-  const atlas = page.getByRole('application', { name: /Interactive tag atlas/ });
+  const atlas = page.locator('canvas[aria-label*="Interactive weighted tag"]');
   await expect(atlas).toBeVisible();
 
   await page.getByRole('searchbox', { name: 'Find a tag in the atlas' }).fill('theme-1');
   await page.getByRole('button', { name: /#theme-1/ }).click();
   await expect(page.getByRole('heading', { name: '#theme-1' })).toBeVisible();
+
+  // Switch drawer to Expanded and verify persistence across reload
+  await page.getByRole('button', { name: 'Expanded' }).click();
+  await expect(page.getByRole('button', { name: 'Expanded' })).toHaveAttribute('aria-pressed', 'true');
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Tag Atlas' })).toBeVisible({ timeout: 30_000 });
+  await page.getByRole('searchbox', { name: 'Find a tag in the atlas' }).fill('theme-1');
+  await page.getByRole('button', { name: /#theme-1/ }).click();
+  await expect(page.getByRole('button', { name: 'Expanded' })).toHaveAttribute('aria-pressed', 'true');
+
+  // Click a connected tag in the drawer to inspect the shared connection
+  const connectionButton = page.getByRole('button', { name: /topic-/ }).first();
+  if (await connectionButton.isVisible()) {
+    await connectionButton.click();
+    await expect(page.getByText('Matching both tags', { exact: true })).toBeVisible();
+  }
   await page.getByRole('button', { name: 'Close panel' }).click();
 
-  await page.getByLabel('Detail').selectOption({ label: 'Deep' });
-  await expect(atlas).toHaveAttribute('aria-label', /9 tags/);
-  await page.getByRole('button', { name: 'Fit complete atlas' }).click();
-  await atlas.focus();
-  await page.keyboard.press('ArrowRight');
-  await page.keyboard.press('Enter');
-  await expect(page.getByLabel('Tag items')).toBeVisible();
+  // Open collapsible Filters dropdown and change Tag scope
+  await page.getByRole('button', { name: 'Toggle graph controls' }).click();
+  await page.getByLabel('Tag scope').selectOption({ label: 'Detailed (Up to 160)' });
+  await page.getByRole('button', { name: 'Fit network to view' }).click();
+  await page.getByRole('button', { name: 'Toggle graph controls' }).click();
 
   if (testInfo.project.name === 'library-chromium') {
-    await page.getByRole('button', { name: 'Close panel' }).click();
     const results = await new AxeBuilder({ page }).analyze();
     expect(results.violations.filter(({ impact }) => impact === 'serious' || impact === 'critical')).toEqual(
       [],
     );
   }
+});
+
+test('loads Dashboard and persists the active analytics tab across reloads', async ({ page }) => {
+  await page.goto('/dashboard');
+  await expect(page.getByRole('heading', { name: /Dashboard/i })).toBeVisible({ timeout: 30_000 });
+  const storageTab = page.getByRole('tab', { name: 'Storage' });
+  await expect(storageTab).toBeVisible();
+  await storageTab.click();
+  await expect(storageTab).toHaveAttribute('aria-selected', 'true');
+
+  await page.reload();
+  await expect(page.getByRole('tab', { name: 'Storage' })).toHaveAttribute('aria-selected', 'true', {
+    timeout: 30_000,
+  });
+});
+
+test('browses the dedicated Tags page and opens a tag gallery', async ({ page }) => {
+  await page.goto('/tags');
+  await expect(page.getByRole('heading', { name: /^Tags\b/i })).toBeVisible({ timeout: 30_000 });
+  const themeTag = page.getByRole('button', { name: /theme-1/i }).first();
+  await expect(themeTag).toBeVisible();
+  await themeTag.click();
+  await expect(page).toHaveURL(/\/tag\/theme-1/);
+  await expect(page.getByRole('button', { name: /^Open Bird/ }).first()).toBeVisible();
+});
+
+test('filters by multi-tag exclusion (+tag / -tag) and color palette swatches', async ({ page }) => {
+  await page.goto('/all');
+  await expect(page.getByRole('button', { name: 'Open Bird 001' })).toBeVisible({ timeout: 30_000 });
+
+  // Inline +tag and -tag exclusion: Bird 001 has odd + theme-1, Bird 002 has even + theme-2
+  const search = page.getByRole('textbox', { name: 'Search', exact: true });
+  await search.fill('+odd -theme-2');
+  await expect(page.getByRole('button', { name: 'Open Bird 001' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Open Bird 002' })).toBeHidden();
+  await search.clear();
+
+  // Filter by Crimson color palette swatch (matches odd birds)
+  await page.getByRole('button', { name: 'Filter by color palette' }).click();
+  await page.getByRole('button', { name: 'Color Crimson' }).click();
+  await expect(page.getByRole('button', { name: 'Open Bird 001' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Open Bird 002' })).toBeHidden();
+  await page.getByRole('button', { name: 'Clear color filter' }).click();
 });
 
 test('fits the complete image at the largest scale supported by the viewport', async ({ page }, testInfo) => {

@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
 import type { PieLabelRenderProps } from 'recharts';
-import { formatBytes } from '@/utils/formatBytes';
 
 export const CHART_ANIMATION = { duration: 600, easing: 'ease-out' as const };
 
@@ -96,15 +95,17 @@ export function createPieLabelRenderer(theme: string) {
       typeof cy !== 'number' ||
       typeof midAngle !== 'number' ||
       typeof outerRadius !== 'number' ||
-      typeof percent !== 'number'
-    )
+      typeof percent !== 'number' ||
+      percent <= 0
+    ) {
       return null;
-    if (percent < 0.04) return null;
+    }
     const RADIAN = Math.PI / 180;
-    const radius = outerRadius + 14;
+    const radius = outerRadius + 16;
     const x = cx + radius * Math.cos(-midAngle * RADIAN);
     const y = cy + radius * Math.sin(-midAngle * RADIAN);
     const anchor = x > cx ? 'start' : 'end';
+    const pctText = percent < 0.01 ? '<1%' : `${Math.round(percent * 100)}%`;
     return (
       <text
         x={x}
@@ -115,25 +116,8 @@ export function createPieLabelRenderer(theme: string) {
         fontSize={11}
         fontWeight={600}
       >
-        {String(name ?? '')}
+        {`${String(name ?? '')} (${pctText})`}
       </text>
     );
   };
-}
-
-export function formatStorageTooltip(value: number) {
-  return formatBytes(value);
-}
-
-/** @deprecated Use createPieLabelRenderer(theme) */
-export function pieLabelRenderer(props: {
-  cx: number;
-  cy: number;
-  midAngle: number;
-  innerRadius: number;
-  outerRadius: number;
-  percent: number;
-  name: string;
-}) {
-  return createPieLabelRenderer('dark')(props as PieLabelRenderProps);
 }

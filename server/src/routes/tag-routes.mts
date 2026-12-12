@@ -1,16 +1,11 @@
-import { createRequire } from 'node:module';
 import { Router } from 'express';
 import { z } from 'zod';
 import { PaginationQuerySchema, TagNetworkQuerySchema } from '@kiwi/contracts';
 import type { LibraryContextManager } from '../library-context.mjs';
-import type { LegacyDatabase } from '../legacy-types.mjs';
+import { getTagNetworkGraph } from '../tag-network.mjs';
+import { runTagNetworkWorker } from '../workers/worker-runner.mjs';
 import { parseInput } from '../validation.mjs';
 import { AppError } from '../errors.mjs';
-
-const require = createRequire(import.meta.url);
-const tagNetwork = require('../../tagNetwork.cjs') as {
-  getTagNetworkGraph(database: LegacyDatabase, options: Record<string, number>): Promise<unknown>;
-};
 
 const tagSchema = z.string().min(1).max(500);
 
@@ -26,9 +21,15 @@ export function createTagRouter(context: LibraryContextManager): Router {
     response.json(await context.requireCurrent().database.getTagCounts());
   });
 
+  router.get('/thumbnails', async (_request, response) => {
+    response.json(await context.requireCurrent().database.getRandomTagThumbnails());
+  });
+
   router.get('/network', async (request, response) => {
     const query = parseInput(TagNetworkQuerySchema, request.query);
-    response.json(await tagNetwork.getTagNetworkGraph(context.requireCurrent().database, query));
+    response.json(
+      await getTagNetworkGraph(context.requireCurrent().database, query, runTagNetworkWorker),
+    );
   });
 
   router.get('/co-occurrences', async (request, response) => {

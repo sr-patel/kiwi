@@ -1,44 +1,28 @@
-import { createRequire } from 'node:module';
 import path from 'node:path';
 import type { KiwiConfig } from '@kiwi/contracts';
 import { AppError, errorMessage } from './errors.mjs';
 import { ConfigRepository, validateLibraryPath } from './config-repository.mjs';
+import { PhotoLibraryDatabase } from './db/database.mjs';
+import type { WatcherStatus } from './db/types.mjs';
 import { applyMigrations, backupBeforeFirstMigration } from './migrations.mjs';
 import { logger } from './logger.mjs';
-import type { LegacyDatabase, LegacyDatabaseConstructor, WatcherStatus } from './legacy-types.mjs';
-
-const require = createRequire(import.meta.url);
-const PhotoLibraryDatabase = require('../database.cjs') as LegacyDatabaseConstructor;
-interface WatcherManager {
-  startWatcher(libraryPath: string, database: LegacyDatabase): Promise<void>;
-  stopWatcher(): Promise<void>;
-  getWatcherStatus(): WatcherStatus;
-  setLastReconcileTime(value: string): void;
-}
-const watcherModule = require('../watcher.cjs') as {
-  createWatcherManager(options?: { onLibraryChanged?: () => void }): WatcherManager;
-};
-const sync = require('../librarySync.cjs') as {
-  reconcileLibrary(
-    database: LegacyDatabase,
-    libraryPath: string,
-  ): Promise<{ upserted: number; deleted: number }>;
-};
-const regeneration = require('../regenerateFromLibrary.cjs') as {
-  generateDatabaseFromLibrary(options: { libraryPath: string; db: LegacyDatabase }): Promise<unknown>;
-};
-const tagNetwork = require('../tagNetwork.cjs') as { invalidateTagNetworkCache(): void };
+import { invalidateTagNetworkCache } from './tag-network.mjs';
+import { createWatcherManager } from './watcher.mjs';
+import { runReconcileWorker, runRegenerateWorker } from './workers/worker-runner.mjs';
 
 export interface ActiveLibrary {
   path: string;
   databasePath: string;
-  database: LegacyDatabase;
+  database: PhotoLibraryDatabase;
 }
 
 export class LibraryContextManager {
   private active: ActiveLibrary | null = null;
-  private readonly watcher = watcherModule.createWatcherManager({
-    onLibraryChanged: () => tagNetwork.invalidateTagNetworkCache(),
+  private readonly statusListeners = new Set<(status: WatcherStatus) => void>();
+  private readonly watcher = createWatcherManager({
+    onLibraryChanged: () => invalidateTagNetworkCache(),
+    onStatusChanged: (status) => this.broadcastStatus(status),
+    runReconcile: (database, libraryPath) => runReconcileWorker(libraryPath, database.dbPath),
   });
   private generation = 0;
   private syncTask: Promise<void> | null = null;
@@ -56,6 +40,23 @@ export class LibraryContextManager {
 
   watcherStatus(): WatcherStatus {
     return this.watcher.getWatcherStatus();
+  }
+
+  subscribeToSyncStatus(listener: (status: WatcherStatus) => void): () => void {
+    this.statusListeners.add(listener);
+    return () => {
+      this.statusListeners.delete(listener);
+    };
+  }
+
+  private broadcastStatus(status: WatcherStatus): void {
+    for (const listener of this.statusListeners) {
+      try {
+        listener(status);
+      } catch (error) {
+        logger.warn({ err: errorMessage(error) }, 'Sync status subscriber failed');
+      }
+    }
   }
 
   private async prepare(libraryPath: string): Promise<ActiveLibrary> {
@@ -128,7 +129,7 @@ export class LibraryContextManager {
       if (prepared) await this.syncLibrary(prepared, this.generation);
       await this.configRepository.save(next);
       previous?.database.close();
-      tagNetwork.invalidateTagNetworkCache();
+      invalidateTagNetworkCache();
       return next;
     } catch (error) {
       await this.watcher.stopWatcher();
@@ -142,15 +143,16 @@ export class LibraryContextManager {
   private async syncLibrary(current: ActiveLibrary, generation: number): Promise<void> {
     const stats = await current.database.getStats();
     if (stats.totalPhotos === 0) {
-      await regeneration.generateDatabaseFromLibrary({ libraryPath: current.path, db: current.database });
+      await runRegenerateWorker(current.path, current.databasePath);
     } else {
-      await sync.reconcileLibrary(current.database, current.path);
+      const result = await runReconcileWorker(current.path, current.databasePath);
       this.watcher.setLastReconcileTime(new Date().toISOString());
+      this.watcher.recordReconcileResult(result);
     }
     if (generation === this.generation && this.active === current) {
       await this.watcher.stopWatcher();
       await this.watcher.startWatcher(current.path, current.database);
-      tagNetwork.invalidateTagNetworkCache();
+      invalidateTagNetworkCache();
     }
   }
 
@@ -160,8 +162,8 @@ export class LibraryContextManager {
     const current = this.requireCurrent();
     await this.watcher.stopWatcher();
     try {
-      await regeneration.generateDatabaseFromLibrary({ libraryPath: current.path, db: current.database });
-      tagNetwork.invalidateTagNetworkCache();
+      await runRegenerateWorker(current.path, current.databasePath);
+      invalidateTagNetworkCache();
     } finally {
       await this.watcher.startWatcher(current.path, current.database);
     }

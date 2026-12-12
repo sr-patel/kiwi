@@ -40,11 +40,10 @@ describe('application preference and UI store', () => {
     state.setAutoplayGifsInGrid(true);
     state.setRequestPageSize(1_000);
     state.setInfoBoxSize(1);
-    state.setHideControlsWithInfoBox(true);
     state.setTransitionEffect('fade');
+    state.setDetailViewMode('vertical');
     state.setTagNetworkSettings({ detailLevel: 4 });
-    state.setSettingsOpen(true);
-    state.setCurrentView({ type: 'list', thumbnailSize: 'large' });
+    state.setCurrentView({ type: 'grid', thumbnailSize: 'xs' });
     state.setFilters({ tags: ['one'], fileTypes: ['image'] });
     state.setSortOptions({ field: 'random', direction: 'asc', randomSeed: 1 });
     vi.spyOn(Date, 'now').mockReturnValueOnce(42);
@@ -60,21 +59,20 @@ describe('application preference and UI store', () => {
       accentColor: 'blue',
       requestPageSize: 500,
       infoBoxSize: 50,
+      detailViewMode: 'vertical',
+      currentView: { type: 'grid', thumbnailSize: 'xs' },
       tagNetworkSettings: { detailLevel: 4 },
       sortOptions: { randomSeed: 42 },
       visualizerSettings: { visGlow: 20 },
     });
   });
 
-  it('manages navigation, selection, and per-view scroll state', () => {
+  it('manages navigation and per-view scroll state', () => {
     const state = useAppStore.getState();
     state.setCurrentLibraryPath('/library');
     state.setCurrentFolder('birds');
     state.setCurrentTag(null);
     state.setFolderTree([]);
-    state.setSelectedItems(['one']);
-    state.toggleSelectedItem('two');
-    state.toggleSelectedItem('one');
     state.setDetailedPhoto('two');
     state.setNavigationList(['two']);
     state.setSearchQuery('owl');
@@ -97,7 +95,6 @@ describe('application preference and UI store', () => {
     state.restoreScrollPosition();
     expect(scrollTo).toHaveBeenCalledWith({ top: 50, behavior: 'instant' });
     expect(useAppStore.getState()).toMatchObject({
-      selectedItems: ['two'],
       detailedPhoto: 'two',
       searchQuery: 'owl',
     });

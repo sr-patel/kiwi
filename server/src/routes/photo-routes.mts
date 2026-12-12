@@ -3,8 +3,9 @@ import { access, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
 import { PaginationQuerySchema, SearchQuerySchema } from '@kiwi/contracts';
+import type { PhotoLibraryDatabase } from '../db/database.mjs';
+import type { PhotoRecord, PhotosPageRecord } from '../db/types.mjs';
 import type { LibraryContextManager } from '../library-context.mjs';
-import type { LegacyDatabase, PhotoRecord, PhotosPageRecord } from '../legacy-types.mjs';
 import { parseInput } from '../validation.mjs';
 import { AppError } from '../errors.mjs';
 import { pruneThumbnailCache, renderThumbnail, snapThumbnailWidth } from '../thumbnail-cache.mjs';
@@ -65,7 +66,7 @@ function normalizePage(
   };
 }
 
-async function resolvePhoto(database: LegacyDatabase, idInput: unknown): Promise<PhotoRecord> {
+async function resolvePhoto(database: PhotoLibraryDatabase, idInput: unknown): Promise<PhotoRecord> {
   const id = parseInput(idSchema, idInput);
   const photo = await database.getPhotoById(id);
   if (!photo) throw new AppError('Photo not found', 404, 'NOT_FOUND');
@@ -237,6 +238,14 @@ export function createSearchRouter(context: LibraryContextManager): Router {
     randomSeed: query.randomSeed,
     folderId: query.folderId ?? null,
     tagContext: query.tag ?? null,
+    excludeTags: query.excludeTags
+      ? query.excludeTags
+          .split(',')
+          .map((tag) => tag.trim())
+          .filter(Boolean)
+      : [],
+    color: query.color ?? null,
+    colorThreshold: query.colorThreshold ?? 55,
   });
 
   /**
@@ -256,6 +265,9 @@ export function createSearchRouter(context: LibraryContextManager): Router {
       searchOptions.type,
       searchOptions.folderId,
       searchOptions.tagContext,
+      searchOptions.excludeTags,
+      searchOptions.color,
+      searchOptions.colorThreshold,
     ]);
 
   const readTotals = async (
@@ -274,10 +286,7 @@ export function createSearchRouter(context: LibraryContextManager): Router {
     const cached = cache.get(key);
     if (cached && cached.expiresAt > now) return cached;
 
-    const [total, totalSize] = await Promise.all([
-      database.getSearchCount(searchOptions),
-      database.getSearchTotalSize(searchOptions),
-    ]);
+    const { total, totalSize } = await database.getSearchTotals(searchOptions);
 
     if (cache.size >= SEARCH_TOTALS_MAX_ENTRIES) {
       const oldestKey = cache.keys().next().value;

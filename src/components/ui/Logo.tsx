@@ -51,5 +51,3 @@ export const Logo: React.FC<LogoProps> = ({ size = 32, className, plate = true }
     </span>
   );
 };
-
-export default Logo;

@@ -3,45 +3,23 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { useAppStore } from '@/store';
 import { useShallow } from 'zustand/react/shallow';
 import { libraryService } from '@/services/libraryService';
-import {
-  X,
-  ArrowLeft,
-  ArrowRight,
-  Maximize2,
-  Minimize2,
-  ZoomIn,
-  ZoomOut,
-  RotateCcw,
-  Play,
-  Pause,
-  BookOpen,
-  Download,
-  FileText,
-  Volume2,
-  VolumeX,
-  Repeat,
-  Rewind,
-  FastForward,
-  Loader2,
-} from 'lucide-react';
-import { useInfinitePhotos } from '@/hooks/useInfinitePhotos';
-import { usePhotosByTag } from '@/hooks/usePhotosByTag';
-import { useFastSearch } from '@/hooks/useFastSearch';
+import { X, ArrowLeft, ArrowRight, Loader2 } from 'lucide-react';
+import { useActivePhotoCollection } from '@/hooks/useActivePhotoCollection';
 import { useTagCounts } from '@/hooks/useTagCounts';
 import { useMediaPreload } from '@/hooks/useMediaPreload';
 import { getFileTypeInfo, shouldUseFileCard } from '@/utils/fileTypes';
 import { generateTagUrl } from '@/utils/tagUrls';
-import { generateFolderUrl } from '@/utils/folderUrls';
+import { findFolderById, generateFolderUrl } from '@/utils/folderUrls';
+import type { PhotoMetadata } from '@/types';
 import { calculateContainedMediaSize, type MediaDimensions } from '@/utils/mediaSizing';
 import { useNavigate } from 'react-router-dom';
 import { kiwiApi } from '@/services/kiwiApi';
 import { useQuery } from '@tanstack/react-query';
 import { queryKeys } from '@/hooks/queryKeys';
 import { PhotoInfoBox } from './PhotoInfoBox';
-
-const EpubViewer = React.lazy(() =>
-  import('./EpubViewer').then((module) => ({ default: module.EpubViewer })),
-);
+import { FileViewer } from './FileViewer';
+import { VideoControlsOverlay, VideoViewer } from './VideoViewer';
+import { ImageViewControls, ImageViewer, ImageZoomControls } from './ImageViewer';
 
 export const DetailedPhotoModal: React.FC = () => {
   const navigate = useNavigate();
@@ -54,6 +32,8 @@ export const DetailedPhotoModal: React.FC = () => {
     folderTree,
     setCurrentFolder,
     setCurrentTag,
+    setFilters,
+    setSearchQuery,
     saveScrollPosition,
     filters,
     searchQuery,
@@ -61,6 +41,10 @@ export const DetailedPhotoModal: React.FC = () => {
     infoBoxSize,
     transitionEffect = 'slide',
     accentColor,
+    viewMode = 'fit',
+    setViewMode,
+    detailScrollBehavior = 'zoom',
+    setDetailScrollBehavior,
   } = useAppStore(
     useShallow((state) => ({
       detailedPhoto: state.detailedPhoto,
@@ -71,6 +55,8 @@ export const DetailedPhotoModal: React.FC = () => {
       folderTree: state.folderTree,
       setCurrentFolder: state.setCurrentFolder,
       setCurrentTag: state.setCurrentTag,
+      setFilters: state.setFilters,
+      setSearchQuery: state.setSearchQuery,
       saveScrollPosition: state.saveScrollPosition,
       filters: state.filters,
       searchQuery: state.searchQuery,
@@ -78,15 +64,43 @@ export const DetailedPhotoModal: React.FC = () => {
       infoBoxSize: state.infoBoxSize,
       transitionEffect: state.transitionEffect,
       accentColor: state.accentColor,
+      viewMode: state.detailViewMode,
+      setViewMode: state.setDetailViewMode,
+      detailScrollBehavior: state.detailScrollBehavior,
+      setDetailScrollBehavior: state.setDetailScrollBehavior,
     })),
   );
-  const [photo, setPhoto] = React.useState<any>(null);
+  const MIN_ZOOM = 0.5;
+  const MAX_ZOOM = 8;
+
+  const [photo, setPhoto] = React.useState<PhotoMetadata | null>(null);
   const [currentIndex, setCurrentIndex] = React.useState<number>(-1);
-  const [viewMode, setViewMode] = React.useState<'fit' | 'vertical' | 'horizontal'>('fit');
   const [zoom, setZoom] = React.useState<number>(1);
   const [pan, setPan] = React.useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = React.useState<boolean>(false);
-  const [dragStart, setDragStart] = React.useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [isWheelInteracting, setIsWheelInteracting] = React.useState<boolean>(false);
+  const zoomRef = React.useRef<number>(1);
+  const panRef = React.useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const wheelIdleTimerRef = React.useRef<number | null>(null);
+  const suppressNextClickRef = React.useRef<boolean>(false);
+  const dragRef = React.useRef<{
+    active: boolean;
+    startClientX: number;
+    startClientY: number;
+    startPanX: number;
+    startPanY: number;
+    moved: boolean;
+  }>({
+    active: false,
+    startClientX: 0,
+    startClientY: 0,
+    startPanX: 0,
+    startPanY: 0,
+    moved: false,
+  });
+
+  zoomRef.current = zoom;
+  panRef.current = pan;
   const modalRef = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => {
     if (!detailedPhoto) return;
@@ -153,129 +167,40 @@ export const DetailedPhotoModal: React.FC = () => {
   // Debug logging (disabled for performance)
   // console.log('DetailedPhotoModal render:', { detailedPhoto, currentFolder, currentTag, sortOptions });
 
-  // Get photos from the appropriate query based on current selection
-  const folderPhotosQuery = useInfinitePhotos(currentFolder, {
-    field: sortOptions.field,
-    direction: sortOptions.direction,
-    randomSeed: sortOptions.field === 'random' ? sortOptions.randomSeed : undefined,
-    enabled: searchQuery.trim().length === 0 && !currentTag,
-  });
-
-  const tagPhotosQuery = usePhotosByTag({
-    tag: currentTag,
-    limit: 50,
-    sortField: sortOptions.field,
-    sortDirection: sortOptions.direction,
-    randomSeed: sortOptions.field === 'random' ? sortOptions.randomSeed : undefined,
-    enabled: !!currentTag, // Enable for all sorts including random, just like PhotoGrid
-  });
-
-  // Get search results if there's a search query
-  const fastSearchQuery = useFastSearch({
-    query: searchQuery,
-    type: filters.fileTypes.length > 0 ? filters.fileTypes[0] : null,
-    limit: 50,
-    orderBy: sortOptions.field,
-    orderDirection: sortOptions.direction === 'asc' ? 'ASC' : 'DESC',
-    randomSeed: sortOptions.field === 'random' ? sortOptions.randomSeed : undefined,
-    enabled: searchQuery.trim().length > 0,
-  });
-
-  // Use the appropriate query based on current selection
-  const photosQuery = currentTag ? tagPhotosQuery : folderPhotosQuery;
-
-  const hasNextPageAvailable = React.useMemo(() => {
-    if (searchQuery.trim().length > 0) return false;
-    if (currentTag) return Boolean(tagPhotosQuery.hasNextPage);
-    return Boolean(folderPhotosQuery.hasNextPage);
-  }, [searchQuery, currentTag, tagPhotosQuery.hasNextPage, folderPhotosQuery.hasNextPage]);
-
-  const isFetchingNextPage = React.useMemo(() => {
-    if (searchQuery.trim().length > 0) return false;
-    if (currentTag) return Boolean(tagPhotosQuery.isFetchingNextPage);
-    return Boolean(folderPhotosQuery.isFetchingNextPage);
-  }, [searchQuery, currentTag, tagPhotosQuery.isFetchingNextPage, folderPhotosQuery.isFetchingNextPage]);
+  const {
+    photos: collectionPhotos,
+    effectiveHasNextPage: hasNextPageAvailable,
+    isFetchingNextPage,
+    fetchNextPage,
+  } = useActivePhotoCollection();
 
   const triggerFetchNextPage = React.useCallback(() => {
-    if (searchQuery.trim().length > 0) return;
-    if (currentTag) {
-      if (tagPhotosQuery.hasNextPage && !tagPhotosQuery.isFetchingNextPage) {
-        tagPhotosQuery.fetchNextPage();
-      }
-    } else {
-      if (folderPhotosQuery.hasNextPage && !folderPhotosQuery.isFetchingNextPage) {
-        folderPhotosQuery.fetchNextPage();
-      }
+    if (hasNextPageAvailable && !isFetchingNextPage) {
+      fetchNextPage();
     }
-  }, [
-    searchQuery,
-    currentTag,
-    tagPhotosQuery.hasNextPage,
-    tagPhotosQuery.isFetchingNextPage,
-    tagPhotosQuery.fetchNextPage,
-    folderPhotosQuery.hasNextPage,
-    folderPhotosQuery.isFetchingNextPage,
-    folderPhotosQuery.fetchNextPage,
-  ]);
+  }, [hasNextPageAvailable, isFetchingNextPage, fetchNextPage]);
 
-  // Source of truth for navigation order:
-  // 1) If we have a captured navigationList from the grid, build the list strictly
-  //    in that order from the union of available photos.
-  // 2) Else, for random sort load-all, use the all-photos arrays.
-  // 3) Else, fall back to current paginated data or search.
+  // Source of truth for navigation order: preserve captured navigationList order
+  // when available, otherwise use the active collection directly.
   const unionPool = React.useMemo(() => {
-    const sets: any[] = [];
-
-    // Always include current folder photos (paged data)
-    const paged = photosQuery.data?.pages.flatMap((page) => page.photos) || [];
-    sets.push(paged);
-
-    // Include search results if there's a search query
-    if (searchQuery.trim().length > 0) {
-      sets.push(fastSearchQuery.photos || []);
+    const map = new Map<string, PhotoMetadata>();
+    for (const item of collectionPhotos) {
+      if (item && !map.has(item.id)) map.set(item.id, item);
     }
-
-    const map = new Map<string, any>();
-    for (const arr of sets) {
-      for (const p of arr) {
-        if (p && !map.has(p.id)) map.set(p.id, p);
-      }
-    }
-    return map; // id -> photo
-  }, [searchQuery, fastSearchQuery.photos, photosQuery.data]);
+    return map;
+  }, [collectionPhotos]);
 
   const photos = React.useMemo(() => {
-    // If we have a navigation list, try to use it first
     if (navigationList && navigationList.length > 0) {
-      const ordered: any[] = [];
+      const ordered: PhotoMetadata[] = [];
       for (const id of navigationList) {
         const p = unionPool.get(id);
         if (p) ordered.push(p);
       }
       if (ordered.length > 0) return ordered;
-
-      // If navigation list assembly failed, try to get photos from the current query
     }
-
-    // Fallback to current query data
-    if (searchQuery.trim().length > 0) return fastSearchQuery.photos || [];
-    // For tag views, try to get photos from tagPhotosQuery directly
-    if (currentTag) {
-      const tagPhotos = tagPhotosQuery.data?.pages.flatMap((page) => page.photos) || [];
-      if (tagPhotos.length > 0) return tagPhotos;
-    }
-
-    const fallbackPhotos = photosQuery.data?.pages.flatMap((page) => page.photos) || [];
-    return fallbackPhotos;
-  }, [
-    navigationList,
-    unionPool,
-    searchQuery,
-    fastSearchQuery.photos,
-    currentTag,
-    photosQuery.data,
-    tagPhotosQuery.data,
-  ]);
+    return collectionPhotos;
+  }, [navigationList, unionPool, collectionPhotos]);
 
   const preloadWindow = React.useMemo(() => {
     if (currentIndex < 0) return photo ? [photo] : [];
@@ -308,6 +233,7 @@ export const DetailedPhotoModal: React.FC = () => {
     if (!detailedPhoto) {
       setPhoto(null);
       setCurrentIndex(-1);
+      preloadCacheRef.current.clear();
       return;
     }
 
@@ -325,7 +251,7 @@ export const DetailedPhotoModal: React.FC = () => {
       setCurrentIndex(idx);
       setPhoto(photos[idx]);
     } else if (directPhotoQuery.data) {
-      setPhoto(directPhotoQuery.data);
+      setPhoto(directPhotoQuery.data as PhotoMetadata);
       setCurrentIndex(-1);
     } else {
       setPhoto(null);
@@ -356,6 +282,10 @@ export const DetailedPhotoModal: React.FC = () => {
   };
 
   const handleModalClick = (e: React.MouseEvent) => {
+    if (suppressNextClickRef.current) {
+      suppressNextClickRef.current = false;
+      return;
+    }
     // Only close if clicking on the background, not on the image or controls
     if (e.target === e.currentTarget) {
       closeModal();
@@ -586,6 +516,7 @@ export const DetailedPhotoModal: React.FC = () => {
 
   const getImageStyle = () => {
     const baseStyle = {}; // Removed black background
+    const panZoomTransform = `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`;
 
     // Apply swipe offset for touch drag animation
     if (swipeOffset !== 0) {
@@ -595,43 +526,44 @@ export const DetailedPhotoModal: React.FC = () => {
       if (transitionEffect === 'fade') {
         return {
           ...baseStyle,
-          transform: `scale(${zoom}) translate(${pan.x}px, ${pan.y}px)`,
+          transform: panZoomTransform,
           transformOrigin: 'center',
           transition: baseTransition,
           opacity: Math.max(0, 1 - progress),
-          cursor: isDragging ? 'grabbing' : 'grab',
+          cursor: zoom > 1 ? (isDragging ? 'grabbing' : 'grab') : undefined,
         };
       } else if (transitionEffect === 'zoom') {
         const scale = Math.max(0.5, 1 - progress * 0.5);
         return {
           ...baseStyle,
-          transform: `scale(${zoom * scale}) translate(${pan.x}px, ${pan.y}px)`,
+          transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom * scale})`,
           transformOrigin: 'center',
           transition: baseTransition,
           opacity: Math.max(0, 1 - progress),
-          cursor: isDragging ? 'grabbing' : 'grab',
+          cursor: zoom > 1 ? (isDragging ? 'grabbing' : 'grab') : undefined,
         };
       } else {
         // Slide (Default)
-        const opacity = 1 - Math.abs(swipeOffset) / (window.innerWidth * 2);
+        const opacity = Math.max(0, 1 - progress * 1.15);
         return {
           ...baseStyle,
-          transform: `translateX(${swipeOffset}px) scale(${zoom}) translate(${pan.x}px, ${pan.y}px)`,
+          transform: `translateX(${swipeOffset}px) ${panZoomTransform}`,
           transformOrigin: 'center',
           transition: baseTransition,
-          opacity: Math.max(0.3, opacity),
-          cursor: isDragging ? 'grabbing' : 'grab',
+          opacity,
+          cursor: zoom > 1 ? (isDragging ? 'grabbing' : 'grab') : undefined,
         };
       }
     }
 
-    if (zoom !== 1) {
+    if (zoom !== 1 || pan.x !== 0 || pan.y !== 0) {
       return {
         ...baseStyle,
-        transform: `scale(${zoom}) translate(${pan.x}px, ${pan.y}px)`,
+        transform: panZoomTransform,
         transformOrigin: 'center',
-        transition: isDragging ? 'none' : 'transform 0.1s ease-out',
-        cursor: isDragging ? 'grabbing' : 'grab',
+        transition: isDragging || isWheelInteracting ? 'none' : 'transform 140ms cubic-bezier(0.22, 1, 0.36, 1)',
+        willChange: 'transform',
+        cursor: zoom > 1 ? (isDragging ? 'grabbing' : 'grab') : undefined,
       };
     }
 
@@ -703,9 +635,9 @@ export const DetailedPhotoModal: React.FC = () => {
    */
   const MEDIA_VARIANTS = {
     slide: {
-      enter: (d: number) => ({ x: d > 0 ? '26%' : '-26%', opacity: 0.35, scale: 0.985 }),
+      enter: (d: number) => ({ x: d > 0 ? '10%' : '-10%', opacity: 0, scale: 0.985 }),
       center: { x: 0, opacity: 1, scale: 1 },
-      exit: (d: number) => ({ x: d > 0 ? '-26%' : '26%', opacity: 0.2, scale: 0.985 }),
+      exit: (d: number) => ({ x: d > 0 ? '-10%' : '10%', opacity: 0, scale: 0.985 }),
     },
     fade: {
       enter: { opacity: 0 },
@@ -727,8 +659,12 @@ export const DetailedPhotoModal: React.FC = () => {
   const mediaVariants = MEDIA_VARIANTS[transitionEffect] ?? MEDIA_VARIANTS.slide;
   const mediaTransition =
     transitionEffect === 'slide'
-      ? { type: 'spring' as const, stiffness: 340, damping: 34, mass: 0.9 }
-      : { duration: 0.26, ease: [0.22, 1, 0.36, 1] as const };
+      ? {
+          x: { type: 'spring' as const, stiffness: 420, damping: 36, mass: 0.8 },
+          opacity: { duration: 0.16, ease: 'easeOut' as const },
+          scale: { duration: 0.18, ease: 'easeOut' as const },
+        }
+      : { duration: 0.22, ease: [0.22, 1, 0.36, 1] as const };
 
   // Apply video settings when state changes
   useEffect(() => {
@@ -806,28 +742,22 @@ export const DetailedPhotoModal: React.FC = () => {
     setVideoProgress(newTime);
   };
 
-  // Calculate pan limits based on zoom level and image size
-  const getPanLimits = () => {
-    if (!imageRef.current || zoom <= 1) {
+  // Calculate pan limits in screen pixels based on untransformed image size and target zoom
+  const getPanLimits = React.useCallback((targetZoom: number = zoomRef.current) => {
+    if (!imageRef.current || targetZoom <= 1) {
       return { minX: 0, maxX: 0, minY: 0, maxY: 0 };
     }
 
     const image = imageRef.current;
-    const imageRect = image.getBoundingClientRect();
-    const modalRect = modalRef.current?.getBoundingClientRect();
-
-    if (!modalRect) {
+    const viewport = imageContainerRef.current ?? modalRef.current;
+    if (!viewport) {
       return { minX: 0, maxX: 0, minY: 0, maxY: 0 };
     }
 
-    // Calculate how much the image extends beyond the viewport
-    const overflowX = Math.max(0, imageRect.width - modalRect.width);
-    const overflowY = Math.max(0, imageRect.height - modalRect.height);
-
-    // Stricter limits: ensure image edges are always visible
-    // Use 80% of the overflow to keep edges visible
-    const maxPanX = overflowX * 0.4; // Reduced from 0.5 to 0.4
-    const maxPanY = overflowY * 0.4; // Reduced from 0.5 to 0.4
+    const scaledWidth = image.offsetWidth * targetZoom;
+    const scaledHeight = image.offsetHeight * targetZoom;
+    const maxPanX = Math.max(0, (scaledWidth - viewport.clientWidth) / 2);
+    const maxPanY = Math.max(0, (scaledHeight - viewport.clientHeight) / 2);
 
     return {
       minX: -maxPanX,
@@ -835,57 +765,152 @@ export const DetailedPhotoModal: React.FC = () => {
       minY: -maxPanY,
       maxY: maxPanY,
     };
-  };
+  }, []);
 
-  const constrainPan = (newPan: { x: number; y: number }) => {
-    const limits = getPanLimits();
-    return {
-      x: Math.max(limits.minX, Math.min(limits.maxX, newPan.x)),
-      y: Math.max(limits.minY, Math.min(limits.maxY, newPan.y)),
-    };
-  };
-
-  const handleWheel = (e: WheelEvent) => {
-    e.preventDefault();
-
-    // Scale scroll speed based on zoom level
-    // Higher zoom = slower, more precise scrolling
-    const zoomFactor = Math.max(0.1, 1 / zoom);
-    const scrollAmount = -e.deltaY * 0.5 * zoomFactor;
-
-    setPan((prev) => {
-      const newPan = {
-        ...prev,
-        y: prev.y + scrollAmount,
+  const constrainPan = React.useCallback(
+    (newPan: { x: number; y: number }, targetZoom: number = zoomRef.current) => {
+      const limits = getPanLimits(targetZoom);
+      return {
+        x: Math.max(limits.minX, Math.min(limits.maxX, newPan.x)),
+        y: Math.max(limits.minY, Math.min(limits.maxY, newPan.y)),
       };
-      return constrainPan(newPan);
-    });
-  };
+    },
+    [getPanLimits],
+  );
+
+  const markWheelInteracting = React.useCallback(() => {
+    setIsWheelInteracting(true);
+    if (wheelIdleTimerRef.current !== null) {
+      window.clearTimeout(wheelIdleTimerRef.current);
+    }
+    wheelIdleTimerRef.current = window.setTimeout(() => {
+      setIsWheelInteracting(false);
+      wheelIdleTimerRef.current = null;
+    }, 120);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (wheelIdleTimerRef.current !== null) {
+        window.clearTimeout(wheelIdleTimerRef.current);
+      }
+    };
+  }, []);
+
+  const applyZoomAtPoint = React.useCallback(
+    (targetZoom: number, clientX?: number, clientY?: number) => {
+      const prevZoom = zoomRef.current;
+      const prevPan = panRef.current;
+      const nextZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, targetZoom));
+
+      if (Math.abs(nextZoom - prevZoom) < 0.0005) return;
+
+      let nextPan: { x: number; y: number };
+      if (nextZoom <= 1) {
+        nextPan = { x: 0, y: 0 };
+      } else if (clientX !== undefined && clientY !== undefined && imageRef.current) {
+        const rect = imageRef.current.getBoundingClientRect();
+        const originX = rect.left + rect.width / 2 - prevPan.x;
+        const originY = rect.top + rect.height / 2 - prevPan.y;
+        const dx = clientX - originX;
+        const dy = clientY - originY;
+        const ratio = nextZoom / prevZoom;
+        nextPan = constrainPan(
+          {
+            x: dx - ratio * (dx - prevPan.x),
+            y: dy - ratio * (dy - prevPan.y),
+          },
+          nextZoom,
+        );
+      } else {
+        const ratio = nextZoom / prevZoom;
+        nextPan = constrainPan(
+          {
+            x: prevPan.x * ratio,
+            y: prevPan.y * ratio,
+          },
+          nextZoom,
+        );
+      }
+
+      zoomRef.current = nextZoom;
+      panRef.current = nextPan;
+      setZoom(nextZoom);
+      setPan(nextPan);
+    },
+    [constrainPan],
+  );
 
   const handleMouseDown = (e: React.MouseEvent) => {
-    // Always allow dragging when mouse is pressed
+    if (e.button !== 0 || zoomRef.current <= 1) return;
+    e.preventDefault();
+    dragRef.current = {
+      active: true,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      startPanX: panRef.current.x,
+      startPanY: panRef.current.y,
+      moved: false,
+    };
     setIsDragging(true);
-    setDragStart({ x: e.clientX - pan.x, y: e.clientY - pan.y });
   };
 
-  const handleMouseMove = (e: React.MouseEvent) => {
-    if (isDragging) {
-      // Scale panning speed based on zoom level
-      // Higher zoom = slower, more precise panning
-      const zoomFactor = Math.max(0.1, 1 / zoom);
-      const deltaX = (e.clientX - dragStart.x) * zoomFactor;
-      const deltaY = (e.clientY - dragStart.y) * zoomFactor;
-
-      const newPan = {
-        x: deltaX,
-        y: deltaY,
-      };
-      setPan(constrainPan(newPan));
-    }
+  const handleMouseMove = (_e: React.MouseEvent) => {
+    // Active drag movement is handled via window listeners so panning remains smooth outside image bounds
   };
 
   const handleMouseUp = () => {
-    setIsDragging(false);
+    // Active drag release is handled via window listeners
+  };
+
+  useEffect(() => {
+    if (!isDragging) return;
+
+    const onWindowMouseMove = (e: MouseEvent) => {
+      if (!dragRef.current.active) return;
+      const dx = e.clientX - dragRef.current.startClientX;
+      const dy = e.clientY - dragRef.current.startClientY;
+      if (!dragRef.current.moved && Math.hypot(dx, dy) > 3) {
+        dragRef.current.moved = true;
+      }
+      const nextPan = constrainPan(
+        {
+          x: dragRef.current.startPanX + dx,
+          y: dragRef.current.startPanY + dy,
+        },
+        zoomRef.current,
+      );
+      panRef.current = nextPan;
+      setPan(nextPan);
+    };
+
+    const finishDrag = () => {
+      if (!dragRef.current.active) return;
+      if (dragRef.current.moved) {
+        suppressNextClickRef.current = true;
+      }
+      dragRef.current.active = false;
+      setIsDragging(false);
+    };
+
+    window.addEventListener('mousemove', onWindowMouseMove);
+    window.addEventListener('mouseup', finishDrag);
+    window.addEventListener('blur', finishDrag);
+
+    return () => {
+      window.removeEventListener('mousemove', onWindowMouseMove);
+      window.removeEventListener('mouseup', finishDrag);
+      window.removeEventListener('blur', finishDrag);
+    };
+  }, [isDragging, constrainPan]);
+
+  const handleImageDoubleClick = (e: React.MouseEvent<HTMLElement>) => {
+    e.stopPropagation();
+    if (zoomRef.current > 1.05) {
+      applyZoomAtPoint(1);
+    } else {
+      applyZoomAtPoint(2.5, e.clientX, e.clientY);
+    }
   };
 
   const handleVideoClick = (e: React.MouseEvent<HTMLVideoElement>) => {
@@ -894,7 +919,12 @@ export const DetailedPhotoModal: React.FC = () => {
     togglePlayPause();
   };
 
-  const handleImageClick = (e: React.MouseEvent<HTMLImageElement>) => {
+  const handleImageClick = (e: React.MouseEvent<HTMLElement>) => {
+    if (suppressNextClickRef.current) {
+      suppressNextClickRef.current = false;
+      e.stopPropagation();
+      return;
+    }
     // For images, check if click is on letterboxed area to close modal
     const target = e.currentTarget;
     const rect = target.getBoundingClientRect();
@@ -985,20 +1015,28 @@ export const DetailedPhotoModal: React.FC = () => {
   // letterboxed areas before the video element can toggle play/pause.
 
   const handleZoomIn = () => {
-    setZoom((prev) => Math.min(prev * 1.2, 5));
+    applyZoomAtPoint(zoomRef.current * 1.25);
   };
 
   const handleZoomOut = () => {
-    setZoom((prev) => Math.max(prev / 1.2, 0.1));
+    applyZoomAtPoint(zoomRef.current / 1.25);
+  };
+
+  const handleZoomChange = (nextZoom: number) => {
+    applyZoomAtPoint(nextZoom);
   };
 
   const handleResetZoom = () => {
+    zoomRef.current = 1;
+    panRef.current = { x: 0, y: 0 };
     setZoom(1);
     setPan({ x: 0, y: 0 });
   };
 
   const selectViewMode = (mode: 'fit' | 'vertical' | 'horizontal') => {
     setViewMode(mode);
+    zoomRef.current = 1;
+    panRef.current = { x: 0, y: 0 };
     setZoom(1);
     setPan({ x: 0, y: 0 });
   };
@@ -1009,285 +1047,100 @@ export const DetailedPhotoModal: React.FC = () => {
 
     const fileTypeInfo = getFileTypeInfo(photo.ext);
 
-    if (shouldUseFileCard(photo.ext)) {
-      // Render file-specific content
-      if (fileTypeInfo.category === 'video') {
-        // Render video player
-        return (
-          <video
-            ref={videoRef}
-            src={libraryService.getPhotoFileUrl(photo.id, photo.ext, photo.name)}
-            className={getImageClasses()}
-            autoPlay
-            muted={isVideoMuted}
-            loop={isVideoLoop}
-            playsInline
-            draggable={false}
-            style={getImageStyle()}
-            onClick={handleVideoClick}
-            onMouseDown={handleMouseDown}
-            onMouseMove={handleMouseMove}
-            onMouseUp={handleMouseUp}
-            onLoadedMetadata={() => {
-              if (videoRef.current) {
-                setVideoDimensions({
-                  width: videoRef.current.videoWidth,
-                  height: videoRef.current.videoHeight,
-                });
-                setVideoDuration(videoRef.current.duration);
-              }
-            }}
-            onTimeUpdate={() => {
-              if (videoRef.current && !isSeeking) {
-                setVideoProgress(videoRef.current.currentTime);
-              }
-            }}
-            onEnded={() => {
-              setVideoProgress(0);
-              if (!isVideoLoop && videoRef.current) {
-                videoRef.current.pause();
-              }
-            }}
-            onError={(e) => {}}
-          />
-        );
-      }
-      if (fileTypeInfo.category === 'ebook' && photo.ext.toLowerCase() === 'epub') {
-        const fileUrl = libraryService.getPhotoFileUrl(photo.id, photo.ext, photo.name);
-        return (
-          <div className="flex flex-col items-center justify-center">
-            <React.Suspense
-              fallback={
-                <div className="flex h-full items-center justify-center" role="status">
-                  Loading book…
-                </div>
-              }
-            >
-              <EpubViewer fileUrl={fileUrl} />
-            </React.Suspense>
-          </div>
-        );
-      }
-
+    if (fileTypeInfo.category === 'video') {
       return (
-        <div className="flex flex-col items-center justify-center max-w-2xl mx-auto text-center">
-          {/* File icon */}
-          <div className="text-8xl mb-6 opacity-80">{fileTypeInfo.icon}</div>
-
-          {/* File name */}
-          <h2 className="text-2xl font-bold text-white mb-4">{photo.name}</h2>
-
-          {/* File type */}
-          <p className="text-lg text-gray-300 mb-6">{fileTypeInfo.displayName}</p>
-
-          {/* File info */}
-          <div className="bg-black/50 backdrop-blur-sm rounded-lg p-6 mb-6">
-            <div className="grid grid-cols-2 gap-4 text-sm">
-              <div>
-                <span className="text-gray-400">Size:</span>
-                <span className="ml-2 text-white">{libraryService.formatFileSize(photo.size)}</span>
-              </div>
-              <div>
-                <span className="text-gray-400">Modified:</span>
-                <span className="ml-2 text-white">{libraryService.formatDate(photo.mtime)}</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Action buttons */}
-          <div className="flex gap-4">
-            {fileTypeInfo.canPreview ? (
-              <button
-                onClick={() => {
-                  const fileUrl = libraryService.getPhotoFileUrl(photo.id, photo.ext, photo.name);
-                  window.open(fileUrl, '_blank');
-                }}
-                className="px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-lg flex items-center gap-2 transition-colors"
-              >
-                {fileTypeInfo.category === 'audio' && <Play className="w-5 h-5" />}
-                {fileTypeInfo.category === 'ebook' && <BookOpen className="w-5 h-5" />}
-                {fileTypeInfo.category === 'document' && <FileText className="w-5 h-5" />}
-                {fileTypeInfo.canPreview ? 'Open' : 'Download'}
-              </button>
-            ) : (
-              <button
-                onClick={() => {
-                  const fileUrl = libraryService.getPhotoFileUrl(photo.id, photo.ext, photo.name);
-                  const link = document.createElement('a');
-                  link.href = fileUrl;
-                  link.download = photo.name;
-                  link.click();
-                }}
-                className="px-6 py-3 bg-green-600 hover:bg-green-700 text-white rounded-lg flex items-center gap-2 transition-colors"
-              >
-                <Download className="w-5 h-5" />
-                Download
-              </button>
-            )}
-          </div>
-
-          {/* Tags */}
-          {photo.tags && photo.tags.length > 0 && (
-            <div className="mt-6">
-              <div className="text-sm text-gray-400 mb-2">Tags:</div>
-              <div className="flex flex-wrap gap-2 justify-center">
-                {photo.tags.map((tag: string, i: number) => (
-                  <span key={i} className="px-3 py-1 text-sm bg-white/20 text-white rounded-full">
-                    {tag}
-                  </span>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
+        <VideoViewer
+          photo={photo}
+          videoRef={videoRef}
+          className={getImageClasses()}
+          style={getImageStyle()}
+          isMuted={isVideoMuted}
+          isLoop={isVideoLoop}
+          isSeeking={isSeeking}
+          onClick={handleVideoClick}
+          onMouseDown={handleMouseDown}
+          onMouseMove={handleMouseMove}
+          onMouseUp={handleMouseUp}
+          onLoadedMetadata={(dims, duration) => {
+            setVideoDimensions(dims);
+            setVideoDuration(duration);
+          }}
+          onTimeUpdate={setVideoProgress}
+          onEnded={() => {
+            setVideoProgress(0);
+            if (!isVideoLoop && videoRef.current) {
+              videoRef.current.pause();
+            }
+          }}
+        />
       );
-    } else {
-      // Render image or video content
-      if (fileTypeInfo.category === 'video') {
-        // Render video player
-        return (
-          <video
-            ref={videoRef}
-            src={libraryService.getPhotoFileUrl(photo.id, photo.ext, photo.name)}
-            className={getImageClasses()}
-            autoPlay
-            muted={isVideoMuted}
-            loop={isVideoLoop}
-            playsInline
-            draggable={false}
-            style={getImageStyle()}
-            onClick={handleVideoClick}
-            onMouseDown={handleMouseDown}
-            onMouseMove={handleMouseMove}
-            onMouseUp={handleMouseUp}
-            onLoadedMetadata={() => {
-              if (videoRef.current) {
-                setVideoDimensions({
-                  width: videoRef.current.videoWidth,
-                  height: videoRef.current.videoHeight,
-                });
-                setVideoDuration(videoRef.current.duration);
-              }
-            }}
-            onTimeUpdate={() => {
-              if (videoRef.current && !isSeeking) {
-                setVideoProgress(videoRef.current.currentTime);
-              }
-            }}
-            onEnded={() => {
-              setVideoProgress(0);
-              if (!isVideoLoop && videoRef.current) {
-                videoRef.current.pause();
-              }
-            }}
-            onError={(e) => {}}
-          />
-        );
-      } else {
-        const thumbnailUrl = libraryService.getPhotoThumbnailUrl(photo.id, photo.name);
-        const fullUrl = libraryService.getPhotoFileUrl(photo.id, photo.ext, photo.name);
-        const showFull = isFullResReady;
-        const imageHandlers = {
-          onClick: handleImageClick,
-          onMouseDown: handleMouseDown,
-          onMouseMove: handleMouseMove,
-          onMouseUp: handleMouseUp,
-        };
+    }
 
-        const handleFullResLoad = async (e: React.SyntheticEvent<HTMLImageElement>) => {
-          const img = e.currentTarget;
-          const photoId = photo.id;
-          if (detailedPhotoRef.current !== photoId) return;
-          if (img.naturalWidth > 0 && img.naturalHeight > 0) {
-            setRenderedImageDimensions({ width: img.naturalWidth, height: img.naturalHeight });
-          }
-          try {
-            await img.decode();
-          } catch {
-            // decode() can reject for unsupported formats; onLoad is enough
-          }
-          if (detailedPhotoRef.current !== photoId) return;
-          // Wait for the decoded frame to be composited before revealing
-          await new Promise<void>((resolve) => {
-            requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
-          });
-          if (detailedPhotoRef.current !== photoId) return;
-          img.style.visibility = 'visible';
+    if (shouldUseFileCard(photo.ext)) {
+      return <FileViewer photo={photo} />;
+    }
+
+    return (
+      <ImageViewer
+        photo={photo}
+        imageRef={imageRef}
+        detailedPhotoRef={detailedPhotoRef}
+        wrapperClassName={getImageStackWrapperClasses()}
+        wrapperStyle={getImageStackStyle()}
+        layerClassName={getImageStackLayerClasses()}
+        isFullResReady={isFullResReady}
+        isLoadingFullRes={isLoadingFullRes}
+        thumbnailFailed={thumbnailFailed}
+        onClick={handleImageClick}
+        onDoubleClick={handleImageDoubleClick}
+        onMouseDown={handleMouseDown}
+        onMouseMove={handleMouseMove}
+        onMouseUp={handleMouseUp}
+        onRenderedDimensions={setRenderedImageDimensions}
+        onFullResReady={() => {
           setIsFullResReady(true);
           setIsLoadingFullRes(false);
-        };
-
-        // Layered images: thumbnail in-flow for layout, full-res overlays until crossfade completes
-        return (
-          <>
-            {isLoadingFullRes && !showFull && (
-              <div className="absolute top-3 right-3 z-10 rounded-full bg-black/40 p-1.5 pointer-events-none">
-                <Loader2 className="w-4 h-4 animate-spin text-white/80" />
-              </div>
-            )}
-            <div
-              ref={imageRef}
-              data-testid="detailed-media-frame"
-              className={getImageStackWrapperClasses()}
-              style={getImageStackStyle()}
-              {...(showFull || thumbnailFailed ? imageHandlers : {})}
-            >
-              {!thumbnailFailed && (
-                <img
-                  src={thumbnailUrl}
-                  alt=""
-                  aria-hidden
-                  className={getImageStackLayerClasses()}
-                  draggable={false}
-                  width={photo.width}
-                  height={photo.height}
-                  decoding="async"
-                  loading="eager"
-                  onLoad={(event) => {
-                    const image = event.currentTarget;
-                    if (image.naturalWidth > 0 && image.naturalHeight > 0) {
-                      setRenderedImageDimensions({
-                        width: image.naturalWidth,
-                        height: image.naturalHeight,
-                      });
-                    }
-                  }}
-                  onError={() => setThumbnailFailed(true)}
-                  {...(!showFull ? imageHandlers : {})}
-                />
-              )}
-              <img
-                src={fullUrl}
-                alt={photo.name}
-                className={getImageStackLayerClasses()}
-                draggable={false}
-                style={{
-                  visibility: showFull || thumbnailFailed ? 'visible' : 'hidden',
-                  opacity: 1,
-                  zIndex: 1,
-                  pointerEvents: 'none',
-                }}
-                width={photo.width}
-                height={photo.height}
-                decoding="async"
-                fetchPriority="high"
-                loading="eager"
-                sizes="(max-width: 768px) 100vw, 80vw"
-                onLoad={handleFullResLoad}
-                onError={() => setIsLoadingFullRes(false)}
-              />
-            </div>
-          </>
-        );
-      }
-    }
+        }}
+        onFullResError={() => setIsLoadingFullRes(false)}
+        onThumbnailError={() => setThumbnailFailed(true)}
+      />
+    );
   };
 
-  // Add wheel event listener with passive: false (only when zoomed in for panning)
+  // Add wheel event listener with passive: false for smooth cursor-centered zoom or vertical panning
   useEffect(() => {
     const handleWheelEvent = (e: WheelEvent) => {
-      if (zoom > 1 && photo && !shouldUseFileCard(photo.ext)) {
-        handleWheel(e);
+      if (!photo) return;
+      const target = e.target as Element | null;
+      if (target?.closest('[data-info-box-scroll]')) return;
+
+      const fileType = getFileTypeInfo(photo.ext);
+      if (fileType.category === 'video' || shouldUseFileCard(photo.ext)) return;
+
+      const effectiveMode = e.ctrlKey || e.metaKey ? 'zoom' : e.shiftKey ? 'pan' : detailScrollBehavior;
+
+      if (effectiveMode === 'zoom') {
+        e.preventDefault();
+        markWheelInteracting();
+        const clampedDelta = Math.max(-240, Math.min(240, e.deltaY));
+        const factor = Math.exp(-clampedDelta * 0.0022);
+        applyZoomAtPoint(zoomRef.current * factor, e.clientX, e.clientY);
+        return;
+      }
+
+      // Pan mode: when zoomed in, pan smoothly in screen pixels
+      if (zoomRef.current > 1) {
+        e.preventDefault();
+        markWheelInteracting();
+        const nextPan = constrainPan(
+          {
+            x: panRef.current.x - e.deltaX,
+            y: panRef.current.y - e.deltaY,
+          },
+          zoomRef.current,
+        );
+        panRef.current = nextPan;
+        setPan(nextPan);
       }
     };
 
@@ -1301,7 +1154,7 @@ export const DetailedPhotoModal: React.FC = () => {
         modalElement.removeEventListener('wheel', handleWheelEvent as EventListener);
       }
     };
-  }, [photo, zoom, pan]);
+  }, [photo, detailScrollBehavior, applyZoomAtPoint, constrainPan, markWheelInteracting]);
 
   // Ensure scroll starts at the beginning for overflow modes
   useEffect(() => {
@@ -1401,6 +1254,8 @@ export const DetailedPhotoModal: React.FC = () => {
 
   // Reset zoom when photo changes
   useEffect(() => {
+    zoomRef.current = 1;
+    panRef.current = { x: 0, y: 0 };
     setZoom(1);
     setPan({ x: 0, y: 0 });
     setVideoDimensions(null); // Reset video dimensions for new video
@@ -1426,7 +1281,7 @@ export const DetailedPhotoModal: React.FC = () => {
   useEffect(() => {
     if (!photo || currentIndex === -1) return;
 
-    const preloadImage = (photoToPreload: any) => {
+    const preloadImage = (photoToPreload: PhotoMetadata) => {
       if (!photoToPreload || preloadCacheRef.current.has(photoToPreload.id)) return;
 
       // Skip videos and files - only preload images
@@ -1434,7 +1289,13 @@ export const DetailedPhotoModal: React.FC = () => {
       if (fileType.category === 'video' || shouldUseFileCard(photoToPreload.ext)) return;
 
       const img = new Image();
-      img.src = libraryService.getPhotoFileUrl(photoToPreload.id, photoToPreload.ext, photoToPreload.name);
+      // Use the display URL so formats that need a server-side preview (JXL,
+      // HEIC) are cached in the same form the viewer will request.
+      img.src = libraryService.getPhotoDisplayUrl(
+        photoToPreload.id,
+        photoToPreload.ext,
+        photoToPreload.name,
+      );
       preloadCacheRef.current.add(photoToPreload.id);
     };
 
@@ -1454,21 +1315,10 @@ export const DetailedPhotoModal: React.FC = () => {
       }
     }
 
-    // Check if we're approaching the end of the current chunk and need to load more
-    // Trigger when within 10 photos of the end
+    // Load the next page when within 10 photos of the end (works for folder, tag, and search).
     const remainingPhotos = photos.length - currentIndex;
-    const shouldLoadMore = remainingPhotos <= 10;
-
-    if (shouldLoadMore) {
-      // Trigger pagination for the appropriate query
-      if (searchQuery.trim().length > 0) {
-        // Search results
-        if (fastSearchQuery.hasNextPage && !fastSearchQuery.isLoading) {
-          // Note: fastSearchQuery doesn't have fetchNextPage, it's a single query
-        }
-      } else if (hasNextPageAvailable && !isFetchingNextPage) {
-        triggerFetchNextPage();
-      }
+    if (remainingPhotos <= 10 && hasNextPageAvailable && !isFetchingNextPage) {
+      triggerFetchNextPage();
     }
   }, [
     photo,
@@ -1476,9 +1326,6 @@ export const DetailedPhotoModal: React.FC = () => {
     photos,
     hasNextPageAvailable,
     isFetchingNextPage,
-    searchQuery,
-    currentTag,
-    fastSearchQuery,
     triggerFetchNextPage,
   ]);
 
@@ -1489,15 +1336,23 @@ export const DetailedPhotoModal: React.FC = () => {
     if (!isModalOpen) return;
     const prevent = (e: Event) => {
       if (e.target && (e.target as Element).closest('[data-info-box-scroll]')) return;
-      // Allow wheel/touchmove inside the image container ONLY when there's overflow on the active axis (and not zoomed)
+      // Let the modal's own passive:false wheel handler own zoom/pan gestures
+      // inside the image container; only prevent page scroll outside it.
       if (
         imageContainerRef.current &&
         e.target &&
-        imageContainerRef.current.contains(e.target as Node) &&
-        zoom <= 1
+        imageContainerRef.current.contains(e.target as Node)
       ) {
-        if (viewMode === 'horizontal' && hasVerticalOverflow) return; // permit vertical scroll inside
-        if (viewMode === 'vertical' && hasHorizontalOverflow) return; // permit horizontal scroll inside
+        if (zoomRef.current <= 1 && detailScrollBehavior === 'pan') {
+          const wheelOverflow =
+            (viewMode === 'horizontal' && hasVerticalOverflow) ||
+            (viewMode === 'vertical' && hasHorizontalOverflow);
+          if (wheelOverflow) return; // permit native vertical/horizontal scroll inside
+        }
+        if (e.type === 'wheel') {
+          // Modal wheel handler will call preventDefault for zoom/pan; don't block it here
+          return;
+        }
       }
       e.preventDefault();
     };
@@ -1523,7 +1378,7 @@ export const DetailedPhotoModal: React.FC = () => {
       document.documentElement.style.overflow = prevHtmlOverflow;
       document.body.style.overflow = prevBodyOverflow;
     };
-  }, [isModalOpen, viewMode, zoom, hasVerticalOverflow, hasHorizontalOverflow]);
+  }, [isModalOpen, viewMode, detailScrollBehavior, hasVerticalOverflow, hasHorizontalOverflow]);
 
   // No scroll restoration needed; background never moved
   // (Keep this effect intentionally empty)
@@ -1541,17 +1396,7 @@ export const DetailedPhotoModal: React.FC = () => {
 
     // Build breadcrumbed URL and navigate
     if (folderTree) {
-      const findFolder = (folders: any[], targetId: string): any | null => {
-        for (const folder of folders) {
-          if (folder.id === targetId) return folder;
-          if (folder.children && folder.children.length) {
-            const found = findFolder(folder.children, targetId);
-            if (found) return found;
-          }
-        }
-        return null;
-      };
-      const folderNode = findFolder(folderTree, folderId);
+      const folderNode = findFolderById(folderTree, folderId);
       if (folderNode) {
         const url = generateFolderUrl(folderNode, folderTree);
         if (url) {
@@ -1657,74 +1502,18 @@ export const DetailedPhotoModal: React.FC = () => {
 
       {/* View mode controls - only for images */}
       {photo && getFileTypeInfo(photo.ext).category !== 'video' && !shouldUseFileCard(photo.ext) && (
-        <div className="absolute top-4 right-4 flex gap-2 z-10">
-          {/* Vertical expand button */}
-          <button
-            className={`p-3 rounded-full transition-colors ${
-              viewMode === 'vertical' ? 'bg-white/20 text-white' : 'bg-black/50 hover:bg-black/70 text-white'
-            }`}
-            onClick={(e) => {
-              e.stopPropagation();
-              selectViewMode('vertical');
-            }}
-            title="Expand to full height (V)"
-          >
-            <div className="w-6 h-6 flex items-center justify-center">
-              <div className="w-3 h-6 border-2 border-current rounded-sm"></div>
-            </div>
-          </button>
-
-          {/* Horizontal expand button */}
-          <button
-            className={`p-3 rounded-full transition-colors ${
-              viewMode === 'horizontal'
-                ? 'bg-white/20 text-white'
-                : 'bg-black/50 hover:bg-black/70 text-white'
-            }`}
-            onClick={(e) => {
-              e.stopPropagation();
-              selectViewMode('horizontal');
-            }}
-            title="Expand to full width (H)"
-          >
-            <div className="w-6 h-6 flex items-center justify-center">
-              <div className="w-6 h-3 border-2 border-current rounded-sm"></div>
-            </div>
-          </button>
-
-          {/* Fit to screen button */}
-          <button
-            className={`p-3 rounded-full transition-colors ${
-              viewMode === 'fit' ? 'bg-white/20 text-white' : 'bg-black/50 hover:bg-black/70 text-white'
-            }`}
-            onClick={(e) => {
-              e.stopPropagation();
-              selectViewMode('fit');
-            }}
-            title="Fit to screen (F)"
-          >
-            <Minimize2 className="w-6 h-6" />
-          </button>
-
-          {/* Exit button */}
-          <button
-            className="p-3 rounded-full bg-black/50 hover:bg-black/70 text-white transition-colors"
-            onClick={(e) => {
-              e.stopPropagation();
-              closeModal();
-            }}
-            title="Exit (Esc)"
-          >
-            <X className="w-6 h-6" />
-          </button>
-        </div>
+        <ImageViewControls
+          viewMode={viewMode}
+          onSelectViewMode={selectViewMode}
+          onClose={closeModal}
+        />
       )}
 
       {/* Controls for non-image content (videos, files) */}
       {(!photo || getFileTypeInfo(photo.ext).category === 'video' || shouldUseFileCard(photo.ext)) && (
         <div className="absolute top-4 right-4 flex gap-2 z-10">
-          {/* Exit button */}
           <button
+            type="button"
             className="p-3 rounded-full bg-black/50 hover:bg-black/70 text-white transition-colors"
             onClick={(e) => {
               e.stopPropagation();
@@ -1739,192 +1528,42 @@ export const DetailedPhotoModal: React.FC = () => {
 
       {/* Video controls overlay - shown when displaying a video */}
       {photo && getFileTypeInfo(photo.ext).category === 'video' && (
-        <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-10 flex flex-col items-center gap-2 bg-black/30 backdrop-blur-lg text-white px-3 py-2 rounded-lg">
-          {/* Seek bar */}
-          <div className="flex items-center gap-2 w-full max-w-sm">
-            <span className="text-xs text-gray-300 min-w-[30px]">{formatVideoTime(videoProgress)}</span>
-            <div
-              className="flex-1 h-1.5 bg-white/20 rounded-full cursor-pointer relative"
-              onClick={(e) => {
-                e.stopPropagation();
-                handleSeekBarClick(e);
-              }}
-            >
-              <div
-                className="h-full bg-white rounded-full transition-all duration-100"
-                style={{ width: videoDuration ? `${(videoProgress / videoDuration) * 100}%` : '0%' }}
-              />
-            </div>
-            <span className="text-xs text-gray-300 min-w-[30px]">{formatVideoTime(videoDuration)}</span>
-          </div>
-
-          {/* Control buttons */}
-          <div className="flex items-center gap-1.5">
-            <button
-              className="p-1.5 hover:bg-white/10 rounded-full"
-              onClick={(e) => {
-                e.stopPropagation();
-                seekBy(-5);
-              }}
-              title="Rewind 5s"
-            >
-              <Rewind className="w-4 h-4" />
-            </button>
-            <button
-              className="p-1.5 hover:bg-white/10 rounded-full"
-              onClick={(e) => {
-                e.stopPropagation();
-                togglePlayPause();
-              }}
-              title="Play/Pause"
-            >
-              {videoRef.current && videoRef.current.paused ? (
-                <Play className="w-4 h-4" />
-              ) : (
-                <Pause className="w-4 h-4" />
-              )}
-            </button>
-            <button
-              className="p-1.5 hover:bg-white/10 rounded-full"
-              onClick={(e) => {
-                e.stopPropagation();
-                seekBy(5);
-              }}
-              title="Forward 5s"
-            >
-              <FastForward className="w-4 h-4" />
-            </button>
-
-            <div className="w-px h-4 bg-white/30 mx-0.5" />
-
-            <button
-              className={`p-1.5 rounded-full ${isVideoMuted ? 'bg-white/10' : 'hover:bg-white/10'}`}
-              onClick={(e) => {
-                e.stopPropagation();
-                toggleMute();
-              }}
-              title={isVideoMuted ? 'Unmute' : 'Mute'}
-            >
-              {isVideoMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-            </button>
-
-            {/* Volume Slider */}
-            <div className="flex items-center gap-1 min-w-[60px]">
-              <input
-                type="range"
-                min="0"
-                max="1"
-                step="0.1"
-                value={videoVolume}
-                onChange={(e) => {
-                  e.stopPropagation();
-                  handleVolumeChange(parseFloat(e.target.value));
-                }}
-                className="w-full h-1 bg-white/20 rounded-lg appearance-none cursor-pointer slider"
-                style={{
-                  background: `linear-gradient(to right, #ffffff 0%, #ffffff ${videoVolume * 100}%, rgba(255,255,255,0.2) ${videoVolume * 100}%, rgba(255,255,255,0.2) 100%)`,
-                }}
-                title={`Volume: ${Math.round(videoVolume * 100)}%`}
-              />
-              <span className="text-xs text-gray-300 min-w-[25px] text-center">
-                {Math.round(videoVolume * 100)}%
-              </span>
-            </div>
-
-            <button
-              className={`p-1.5 rounded-full ${isVideoLoop ? 'bg-white/10' : 'hover:bg-white/10'}`}
-              onClick={(e) => {
-                e.stopPropagation();
-                toggleLoop();
-              }}
-              title={isVideoLoop ? 'Loop: On' : 'Loop: Off'}
-            >
-              <Repeat className="w-4 h-4" />
-            </button>
-            <button
-              className="px-2 py-1 text-xs bg-white/10 hover:bg-white/15 rounded-full"
-              onClick={(e) => {
-                e.stopPropagation();
-                cycleSpeed();
-              }}
-              title="Playback speed"
-            >
-              {playbackRate}x
-            </button>
-          </div>
-        </div>
+        <VideoControlsOverlay
+          videoRef={videoRef}
+          progress={videoProgress}
+          duration={videoDuration}
+          isMuted={isVideoMuted}
+          isLoop={isVideoLoop}
+          volume={videoVolume}
+          playbackRate={playbackRate}
+          formatTime={formatVideoTime}
+          onSeekBarClick={handleSeekBarClick}
+          onSeekBy={seekBy}
+          onTogglePlayPause={togglePlayPause}
+          onToggleMute={toggleMute}
+          onVolumeChange={handleVolumeChange}
+          onToggleLoop={toggleLoop}
+          onCycleSpeed={cycleSpeed}
+        />
       )}
 
       {/* Zoom controls - only for images */}
       {photo && getFileTypeInfo(photo.ext).category !== 'video' && !shouldUseFileCard(photo.ext) && (
-        <div className="absolute top-4 left-4 flex gap-2 z-10">
-          {/* Zoom out button */}
-          <button
-            className={`p-3 rounded-full transition-colors ${
-              zoom <= 0.1
-                ? 'bg-gray-500/50 text-gray-300 cursor-not-allowed'
-                : 'bg-black/50 hover:bg-black/70 text-white'
-            }`}
-            onClick={(e) => {
-              e.stopPropagation();
-              handleZoomOut();
-            }}
-            disabled={zoom <= 0.1}
-            title="Zoom out (-)"
-          >
-            <ZoomOut className="w-6 h-6" />
-          </button>
-
-          {/* Zoom level indicator */}
-          <div className="px-4 py-3 bg-black/70 text-white text-sm font-mono rounded-full flex items-center min-w-[60px] justify-center">
-            {Math.round(zoom * 100)}%
-          </div>
-
-          {/* Zoom in button */}
-          <button
-            className={`p-3 rounded-full transition-colors ${
-              zoom >= 5
-                ? 'bg-gray-500/50 text-gray-300 cursor-not-allowed'
-                : 'bg-black/50 hover:bg-black/70 text-white'
-            }`}
-            onClick={(e) => {
-              e.stopPropagation();
-              handleZoomIn();
-            }}
-            disabled={zoom >= 5}
-            title="Zoom in (+)"
-          >
-            <ZoomIn className="w-6 h-6" />
-          </button>
-
-          {/* Reset zoom button */}
-          <button
-            className={`p-3 rounded-full transition-colors ${
-              zoom === 1 && pan.x === 0 && pan.y === 0
-                ? 'bg-gray-500/50 text-gray-300 cursor-not-allowed'
-                : 'bg-black/50 hover:bg-black/70 text-white'
-            }`}
-            onClick={(e) => {
-              e.stopPropagation();
-              handleResetZoom();
-            }}
-            disabled={zoom === 1 && pan.x === 0 && pan.y === 0}
-            title="Reset zoom (0)"
-          >
-            <RotateCcw className="w-6 h-6" />
-          </button>
-        </div>
+        <ImageZoomControls
+          zoom={zoom}
+          pan={pan}
+          minZoom={MIN_ZOOM}
+          maxZoom={MAX_ZOOM}
+          scrollBehavior={detailScrollBehavior}
+          onZoomOut={handleZoomOut}
+          onZoomIn={handleZoomIn}
+          onZoomChange={handleZoomChange}
+          onResetZoom={handleResetZoom}
+          onToggleScrollBehavior={() =>
+            setDetailScrollBehavior(detailScrollBehavior === 'zoom' ? 'pan' : 'zoom')
+          }
+        />
       )}
-
-      {/* Navigation hint when zoomed in - only for images */}
-      {photo &&
-        getFileTypeInfo(photo.ext).category !== 'video' &&
-        !shouldUseFileCard(photo.ext) &&
-        zoom > 1 && (
-          <div className="absolute bottom-20 left-1/2 transform -translate-x-1/2 bg-black/70 text-white text-sm px-4 py-2 rounded-full z-10">
-            Scroll to navigate • Drag to pan
-          </div>
-        )}
 
       {/* Image container */}
       <div
@@ -1948,7 +1587,17 @@ export const DetailedPhotoModal: React.FC = () => {
         }}
         onWheel={(e) => {
           // For very wide images in fit-to-height, translate vertical wheel to horizontal scroll
-          if (viewMode === 'vertical' && hasHorizontalOverflow && imageContainerRef.current) {
+          // Only when not zooming, so wheel-zoom/pan handled by the modal effect wins
+          if (
+            viewMode === 'vertical' &&
+            hasHorizontalOverflow &&
+            zoom <= 1 &&
+            detailScrollBehavior === 'pan' &&
+            imageContainerRef.current &&
+            !e.ctrlKey &&
+            !e.metaKey &&
+            !e.shiftKey
+          ) {
             // If the user's intent is vertical (deltaY dominates), scroll horizontally instead
             if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
               e.preventDefault();
@@ -2029,6 +1678,7 @@ export const DetailedPhotoModal: React.FC = () => {
               transition={mediaTransition}
               className="absolute inset-0 flex items-center justify-center"
               style={{ willChange: 'transform, opacity' }}
+              onClick={handleModalClick}
             >
               {renderFileContent()}
             </motion.div>
@@ -2054,6 +1704,14 @@ export const DetailedPhotoModal: React.FC = () => {
             setCurrentFolder(null);
             // Client-side navigation; this used to reload the whole app.
             navigate(generateTagUrl(tag));
+          }}
+          onColorClick={(hex) => {
+            setDetailedPhoto(null);
+            setCurrentTag(null);
+            setCurrentFolder(null);
+            setSearchQuery('');
+            setFilters({ ...filters, color: hex });
+            navigate('/all');
           }}
         />
       )}

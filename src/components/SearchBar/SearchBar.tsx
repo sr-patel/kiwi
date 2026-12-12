@@ -3,6 +3,7 @@ import { Search, X } from 'lucide-react';
 import { useAppStore } from '@/store';
 import { getAccentRing } from '@/utils/accentColors';
 import { TagSelector } from '@/components/TagSelector/TagSelector';
+import { ColorPaletteFilter } from './ColorPaletteFilter';
 
 interface SearchBarProps {
   className?: string;
@@ -12,6 +13,7 @@ export const SearchBar: React.FC<SearchBarProps> = ({ className = '' }) => {
   const { searchQuery, setSearchQuery, filters, setFilters, accentColor } = useAppStore();
   const [inputValue, setInputValue] = useState('');
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const [excludedTags, setExcludedTags] = useState<string[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
   const debounceRef = useRef<number | null>(null);
 
@@ -22,55 +24,60 @@ export const SearchBar: React.FC<SearchBarProps> = ({ className = '' }) => {
     [],
   );
 
-  // Parse search query to separate content and tags
+  // Parse search query to separate content, included tags (tag: / #), and excluded tags (-tag:)
   useEffect(() => {
-    // For now, we'll let the backend handle the smart tag detection
-    // The backend will automatically detect if search terms match existing tags
-    // and treat them as tag searches, otherwise as content searches
+    const trimmed = searchQuery.trim();
+    if (!trimmed) {
+      setInputValue('');
+      setSelectedTags([]);
+      setExcludedTags([]);
+      return;
+    }
 
-    // Split by spaces and identify explicit tag patterns (tag: or #)
-    const parts = searchQuery.trim().split(/\s+/);
+    const parts = trimmed.split(/\s+/);
     const tagParts: string[] = [];
+    const excludeParts: string[] = [];
     const contentParts: string[] = [];
+
+    const isDirective = (token: string) =>
+      token.startsWith('tag:') || token.startsWith('-tag:') || token.startsWith('#');
 
     for (let i = 0; i < parts.length; i++) {
       const part = parts[i];
-      if (part.startsWith('tag:') || part.startsWith('#')) {
-        // This is a tag prefix, collect the tag content
-        const tagPrefix = part;
+      if (isDirective(part)) {
+        const isExclude = part.startsWith('-tag:');
         const tagContent: string[] = [];
 
-        // Collect all parts until we hit another tag prefix or end
-        i++; // Move to next part
-        while (i < parts.length && !parts[i].startsWith('tag:') && !parts[i].startsWith('#')) {
+        i++;
+        while (i < parts.length && !isDirective(parts[i])) {
           tagContent.push(parts[i]);
           i++;
         }
-        i--; // Go back one since the loop will increment
+        i--;
 
-        // Combine tag prefix with content
-        const fullTag = tagPrefix + (tagContent.length > 0 ? ' ' + tagContent.join(' ') : '');
-        const tag = fullTag.replace(/^(tag:|#)/, '').trim();
+        const fullTag = part + (tagContent.length > 0 ? ' ' + tagContent.join(' ') : '');
+        const tag = fullTag.replace(/^(-tag:|tag:|#)/, '').trim();
         if (tag) {
-          tagParts.push(tag);
+          if (isExclude) excludeParts.push(tag);
+          else tagParts.push(tag);
         }
       } else {
-        // This is content - the backend will handle smart tag detection
         contentParts.push(part);
       }
     }
 
     setInputValue(contentParts.join(' '));
     setSelectedTags(tagParts);
+    setExcludedTags(excludeParts);
   }, [searchQuery]);
 
   // Update search query when inputs change (debounced)
-  const updateSearchQuery = (content: string, tags: string[]) => {
+  const updateSearchQuery = (content: string, includeTags: string[], excludeTags: string[]) => {
     const contentParts = content.trim().split(' ').filter(Boolean);
-    const tagParts = tags.map((tag) => `tag:${tag}`);
+    const includeParts = includeTags.map((tag) => `tag:${tag}`);
+    const excludeParts = excludeTags.map((tag) => `-tag:${tag}`);
 
-    const searchParts = [...contentParts, ...tagParts];
-
+    const searchParts = [...contentParts, ...includeParts, ...excludeParts];
     const newQuery = searchParts.join(' ');
     if (debounceRef.current) {
       window.clearTimeout(debounceRef.current);
@@ -82,46 +89,57 @@ export const SearchBar: React.FC<SearchBarProps> = ({ className = '' }) => {
 
   const handleContentChange = (value: string) => {
     setInputValue(value);
-    updateSearchQuery(value, selectedTags);
+    updateSearchQuery(value, selectedTags, excludedTags);
   };
 
   const handleTagsChange = (tags: string[]) => {
     setSelectedTags(tags);
-    updateSearchQuery(inputValue, tags);
+    updateSearchQuery(inputValue, tags, excludedTags);
+  };
+
+  const handleExcludedTagsChange = (tags: string[]) => {
+    setExcludedTags(tags);
+    updateSearchQuery(inputValue, selectedTags, tags);
   };
 
   const handleClearSearch = () => {
     setInputValue('');
     setSelectedTags([]);
+    setExcludedTags([]);
     if (debounceRef.current) {
       window.clearTimeout(debounceRef.current);
       debounceRef.current = null;
     }
     setSearchQuery('');
-    setFilters({ ...filters, tags: [] });
+    setFilters({ ...filters, tags: [], excludeTags: [], color: null });
   };
 
-  const hasSearchContent = inputValue.trim() || selectedTags.length > 0;
+  const hasSearchContent =
+    Boolean(inputValue.trim()) ||
+    selectedTags.length > 0 ||
+    excludedTags.length > 0 ||
+    Boolean(filters.color);
 
   return (
-    <div className={`flex gap-2 ${className}`}>
-      {/* Main search input */}
+    <div className={`flex flex-wrap items-center gap-2 ${className}`}>
+      {/* Main file/content search input */}
       <div
         className="relative flex-shrink-0"
         style={{
-          minWidth: '200px',
-          maxWidth: inputValue.trim() ? 'none' : '200px',
-          width: inputValue.trim() ? 'auto' : '200px',
+          minWidth: '180px',
+          maxWidth: inputValue.trim() ? 'none' : '210px',
+          width: inputValue.trim() ? 'auto' : '210px',
         }}
       >
         <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
         <input
           ref={inputRef}
           type="text"
-          placeholder="Search"
+          aria-label="Search"
+          placeholder="Search files…"
           value={inputValue}
           onChange={(e) => handleContentChange(e.target.value)}
-          className={`w-full pl-10 pr-4 py-2 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 focus:ring-2 ${getAccentRing(accentColor)} focus:border-transparent`}
+          className={`w-full pl-10 pr-8 py-2 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 focus:ring-2 ${getAccentRing(accentColor)} focus:border-transparent`}
         />
         {hasSearchContent && (
           <button
@@ -135,10 +153,19 @@ export const SearchBar: React.FC<SearchBarProps> = ({ className = '' }) => {
         )}
       </div>
 
-      {/* Tag selector */}
-      <div className="flex-1 min-w-0" data-tag-selector>
-        <TagSelector selectedTags={selectedTags} onTagsChange={handleTagsChange} placeholder="Search tags" />
+      {/* Multi-tag include/exclude selector */}
+      <div className="flex-1 min-w-[200px]" data-tag-selector>
+        <TagSelector
+          selectedTags={selectedTags}
+          excludedTags={excludedTags}
+          onTagsChange={handleTagsChange}
+          onExcludedTagsChange={handleExcludedTagsChange}
+          placeholder="Include (+tag) or exclude (-tag)"
+        />
       </div>
+
+      {/* Visual Color Palette Filter */}
+      <ColorPaletteFilter />
     </div>
   );
 };

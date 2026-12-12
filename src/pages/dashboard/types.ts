@@ -1,5 +1,4 @@
 export type {
-  DashboardAnalytics,
   DashboardStats,
   SyncStatus,
   WatcherActivity as WatcherActivityEntry,

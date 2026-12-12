@@ -57,13 +57,29 @@ export const photoApi = {
 
   search(
     query: string,
-    filters: { type?: string | null; folderId?: string | null; tag?: string | null },
+    filters: {
+      type?: string | null;
+      folderId?: string | null;
+      tag?: string | null;
+      excludeTags?: readonly string[];
+      color?: string | null;
+      colorThreshold?: number;
+    },
     request: PhotoPageRequest,
   ) {
     const params = new URLSearchParams({ q: query.trim() });
     if (filters.type) params.set('type', filters.type);
     if (filters.folderId) params.set('folderId', filters.folderId);
     if (filters.tag) params.set('tag', filters.tag);
+    if (filters.excludeTags && filters.excludeTags.length > 0) {
+      params.set('excludeTags', filters.excludeTags.join(','));
+    }
+    if (filters.color) {
+      params.set('color', filters.color);
+      if (filters.colorThreshold !== undefined) {
+        params.set('colorThreshold', String(filters.colorThreshold));
+      }
+    }
     return requestPage(`/api/search/photos?${params}&`, request);
   },
 };

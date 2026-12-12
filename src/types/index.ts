@@ -58,17 +58,6 @@ export interface LibraryMetadata {
   applicationVersion: string;
 }
 
-export interface MTimeData {
-  [photoId: string]: number;
-}
-
-export interface FolderCache {
-  photoToFolder: { [photoId: string]: string[] };
-  folderToPhotos: { [folderId: string]: string[] };
-  lastUpdate: number;
-  mtimeData: MTimeData;
-}
-
 export interface FolderNode {
   id: string;
   name: string;
@@ -81,6 +70,11 @@ export interface FolderNode {
   icon?: string;
   path: string[];
 }
+
+export type ThumbnailSize = 'xs' | 'small' | 'medium' | 'large' | 'xl';
+export type DetailViewMode = 'fit' | 'vertical' | 'horizontal';
+export type DetailScrollBehavior = 'zoom' | 'pan';
+export type DashboardAnalyticsTab = 'overview' | 'storage' | 'timeline' | 'tags' | 'all';
 
 export interface AppState {
   currentLibraryPath: string | null;
@@ -102,17 +96,19 @@ export interface AppState {
     | 'cyan'
     | 'lime'
     | 'amber';
-  settingsOpen: boolean;
   currentFolder: string | null;
   currentTag: string | null;
   folderTree: FolderNode[] | null;
   currentView: {
-    type: 'grid' | 'list';
-    thumbnailSize: 'small' | 'medium' | 'large';
+    type: 'grid';
+    thumbnailSize: ThumbnailSize;
   };
   filters: {
     tags: string[];
+    excludeTags?: string[];
     fileTypes: string[];
+    color?: string | null;
+    colorThreshold?: number;
   };
   sortOptions: {
     field:
@@ -120,7 +116,6 @@ export interface AppState {
     direction: 'asc' | 'desc';
     randomSeed?: number;
   };
-  selectedItems: string[];
   navigationList: string[]; // exact order from grid used for detailed navigation
   detailedPhoto: string | null;
   searchQuery: string;
@@ -149,12 +144,15 @@ export interface AppState {
 
   // UI Preferences
   useFolderThumbnails?: boolean;
+  useTagThumbnails?: boolean;
+  showTagHoverPreview?: boolean;
   enablePodcastMode?: boolean;
   defaultLandingPage?: 'dashboard' | 'all';
   requestPageSize: number;
   infoBoxSize: number;
-  hideControlsWithInfoBox?: boolean;
   transitionEffect?: 'none' | 'slide' | 'fade' | 'zoom';
+  detailViewMode: DetailViewMode;
+  detailScrollBehavior: DetailScrollBehavior;
 
   // Visualizer Settings
   visualizerSettings: {
@@ -176,7 +174,11 @@ export interface AppState {
     zoomLevel: number;
     connectionStrength: 'focused' | 'balanced' | 'broad';
     showLabels: boolean;
+    panelSize?: 'compact' | 'expanded';
   };
+
+  // Dashboard view preferences
+  dashboardAnalyticsTab: DashboardAnalyticsTab;
 }
 
 export interface AppActions {
@@ -187,15 +189,12 @@ export interface AppActions {
   toggleTheme: () => void;
   setIsMobile: (isMobile: boolean) => void;
   setAccentColor: (color: AppState['accentColor']) => void;
-  setSettingsOpen: (open: boolean) => void;
   setCurrentFolder: (folderId: string | null) => void;
   setCurrentTag: (tag: string | null) => void;
   setFolderTree: (tree: FolderNode[] | null) => void;
   setCurrentView: (view: AppState['currentView']) => void;
   setFilters: (filters: AppState['filters']) => void;
   setSortOptions: (sortOptions: AppState['sortOptions']) => void;
-  setSelectedItems: (items: string[]) => void;
-  toggleSelectedItem: (itemId: string) => void;
   setDetailedPhoto: (photoId: string | null) => void;
   setSearchQuery: (query: string) => void;
   saveScrollPosition: (position: number) => void;
@@ -222,54 +221,20 @@ export interface AppActions {
 
   // UI Preferences Actions
   setUseFolderThumbnails: (value: boolean) => void;
+  setUseTagThumbnails: (value: boolean) => void;
+  setShowTagHoverPreview: (value: boolean) => void;
   setEnablePodcastMode: (value: boolean) => void;
   setDefaultLandingPage: (page: 'dashboard' | 'all') => void;
   setAutoplayGifsInGrid: (value: boolean) => void;
   setRequestPageSize: (size: number) => void;
   setInfoBoxSize: (size: number) => void;
-  setHideControlsWithInfoBox: (value: boolean) => void;
   setTransitionEffect: (effect: 'none' | 'slide' | 'fade' | 'zoom') => void;
+  setDetailViewMode: (mode: DetailViewMode) => void;
+  setDetailScrollBehavior: (behavior: DetailScrollBehavior) => void;
   setNavigationList: (ids: string[]) => void;
   shuffleRandomOrder: () => void;
   setTagNetworkSettings: (partial: Partial<AppState['tagNetworkSettings']>) => void;
-}
-
-export interface TagsData {
-  historyTags: string[];
-  starredTags: string[];
-}
-
-export interface FilterOptions {
-  tags: string[];
-  folders: string[];
-  dateRange: {
-    start: Date | null;
-    end: Date | null;
-  };
-  fileTypes: string[];
-  sizeRange: {
-    min: number | null;
-    max: number | null;
-  };
-}
-
-export interface SortOptions {
-  field:
-    'name' | 'date' | 'date_created' | 'date_updated' | 'size' | 'type' | 'dimensions' | 'tags' | 'random';
-  direction: 'asc' | 'desc';
-}
-
-export interface ViewMode {
-  type: 'grid' | 'list' | 'masonry';
-  thumbnailSize: 'small' | 'medium' | 'large';
-}
-
-export interface AppSettings {
-  theme: 'light' | 'dark' | 'auto';
-  defaultView: ViewMode;
-  defaultSort: SortOptions;
-  autoRefresh: boolean;
-  thumbnailQuality: 'low' | 'medium' | 'high';
+  setDashboardAnalyticsTab: (tab: DashboardAnalyticsTab) => void;
 }
 
 export interface PaginatedPhotosResponse {
