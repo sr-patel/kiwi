@@ -40,7 +40,7 @@ describe('SQLite migrations', () => {
     expect(migrated.prepare('SELECT COUNT(*) AS count FROM schema_migrations').get()).toEqual({ count: 2 });
     expect(migrated.prepare('SELECT id FROM photos').get()).toEqual({ id: 'kept' });
     expect(
-      migrated.prepare("SELECT name FROM photos_fts WHERE photos_fts MATCH '\"Sunset\"*'").get(),
+      migrated.prepare('SELECT name FROM photos_fts WHERE photos_fts MATCH \'"Sunset"*\'').get(),
     ).toEqual({ name: 'Sunset' });
     migrated.close();
   });

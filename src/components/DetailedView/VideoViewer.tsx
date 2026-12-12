@@ -190,9 +190,7 @@ export const VideoControlsOverlay: React.FC<VideoControlsOverlayProps> = ({
           }}
           title={`Volume: ${Math.round(volume * 100)}%`}
         />
-        <span className="text-xs text-gray-300 min-w-[25px] text-center">
-          {Math.round(volume * 100)}%
-        </span>
+        <span className="text-xs text-gray-300 min-w-[25px] text-center">{Math.round(volume * 100)}%</span>
       </div>
 
       <button

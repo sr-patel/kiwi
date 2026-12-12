@@ -1,8 +1,18 @@
 import type { TagCoOccurrence } from './db/types.mjs';
 
 const COMMUNITY_COLORS = [
-  '#8b5cf6', '#10b981', '#3b82f6', '#f97316', '#ec4899', '#06b6d4',
-  '#eab308', '#6366f1', '#ef4444', '#14b8a6', '#84cc16', '#f43f5e',
+  '#8b5cf6',
+  '#10b981',
+  '#3b82f6',
+  '#f97316',
+  '#ec4899',
+  '#06b6d4',
+  '#eab308',
+  '#6366f1',
+  '#ef4444',
+  '#14b8a6',
+  '#84cc16',
+  '#f43f5e',
 ] as const;
 
 const GRAPH_VERSION = 2;
@@ -187,9 +197,7 @@ export function scoreEdges(
 }
 
 function edgeKey(edge: ScoredEdge): string {
-  return edge.source < edge.target
-    ? `${edge.source}\0${edge.target}`
-    : `${edge.target}\0${edge.source}`;
+  return edge.source < edge.target ? `${edge.source}\0${edge.target}` : `${edge.target}\0${edge.source}`;
 }
 
 export function topKSparsify(edges: ScoredEdge[], maxDegree: number): ScoredEdge[] {
@@ -207,10 +215,7 @@ export function topKSparsify(edges: ScoredEdge[], maxDegree: number): ScoredEdge
 
   const kept = new Set<string>();
   for (const nodeEdges of byNode.values()) {
-    nodeEdges.sort(
-      (a, b) =>
-        b.score - a.score || b.weight - a.weight || compareText(edgeKey(a), edgeKey(b)),
-    );
+    nodeEdges.sort((a, b) => b.score - a.score || b.weight - a.weight || compareText(edgeKey(a), edgeKey(b)));
     for (const edge of nodeEdges.slice(0, maxDegree)) kept.add(edgeKey(edge));
   }
   return edges.filter((edge) => kept.has(edgeKey(edge)));
@@ -236,9 +241,7 @@ export function detectCommunities(nodeIds: string[], edges: ScoredEdge[]): Map<s
   let totalStrength = 0;
   for (const id of nodeIds) {
     const neighbors = adjacency.get(id);
-    const value = neighbors
-      ? [...neighbors.values()].reduce((sum, weight) => sum + weight, 0)
-      : 0;
+    const value = neighbors ? [...neighbors.values()].reduce((sum, weight) => sum + weight, 0) : 0;
     strength.set(id, value);
     totalStrength += value;
   }
@@ -313,9 +316,7 @@ export function detectCommunities(nodeIds: string[], edges: ScoredEdge[]): Map<s
         }
       }
     }
-    const bestNeighbour = [...neighbourWeights.entries()].sort(
-      (a, b) => b[1] - a[1] || a[0] - b[0],
-    )[0]?.[0];
+    const bestNeighbour = [...neighbourWeights.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]?.[0];
     if (bestNeighbour === undefined) isolated.push(...members);
     else for (const member of members) community.set(member, bestNeighbour);
   }
@@ -425,9 +426,7 @@ function placeClusters(clusterEntries: ClusterLayoutEntry[]): void {
         const candidateX = Math.cos(angle) * distance;
         const candidateY = Math.sin(angle) * distance;
         const overlaps = placed.some(
-          (item) =>
-            Math.hypot(item.cx - candidateX, item.cy - candidateY) <
-            item.radius + entry.radius + 96,
+          (item) => Math.hypot(item.cx - candidateX, item.cy - candidateY) < item.radius + entry.radius + 96,
         );
         if (!overlaps) {
           cx = candidateX;
@@ -496,10 +495,7 @@ function trimCache<K, V>(cache: Map<K, CacheEntry<V>>, maximumEntries: number): 
   }
 }
 
-async function loadSnapshot(
-  db: TagNetworkDatabaseLike,
-  minWeight: number,
-): Promise<TagNetworkSnapshot> {
+async function loadSnapshot(db: TagNetworkDatabaseLike, minWeight: number): Promise<TagNetworkSnapshot> {
   const cache = getDatabaseCache(db);
   const now = Date.now();
   const existing = cache.snapshots.get(minWeight);
@@ -612,10 +608,7 @@ export function buildTagNetworkGraph(
       fy: 0,
     };
   });
-  const { linksInCommunity, linksBetweenCommunities } = splitLinksByCommunity(
-    sparseEdges,
-    communities,
-  );
+  const { linksInCommunity, linksBetweenCommunities } = splitLinksByCommunity(sparseEdges, communities);
   const clusters = layoutGraph(nodes);
   return {
     version: GRAPH_VERSION,
@@ -668,9 +661,7 @@ export async function getTagNetworkGraph(
   if (existing?.promise) return existing.promise;
 
   const requestedGeneration = cacheGeneration;
-  const promise = loadSnapshot(db, options.minWeight ?? 2).then((snapshot) =>
-    builder(snapshot, options),
-  );
+  const promise = loadSnapshot(db, options.minWeight ?? 2).then((snapshot) => builder(snapshot, options));
   cache.graphs.set(key, { promise, expiresAt: now + GRAPH_TTL_MS, lastAccess: now });
   trimCache(cache.graphs, MAX_GRAPH_CACHE_ENTRIES);
   try {

@@ -197,7 +197,11 @@ export function DashboardCharts({ stats, theme, accentHex }: DashboardChartsProp
                       labelLine={{ stroke: theme === 'dark' ? '#52525b' : '#a1a1aa', strokeWidth: 1 }}
                     >
                       {extensionPie.map((_, index) => (
-                        <Cell key={`ext-${index}`} fill={colors[index % colors.length]} stroke="transparent" />
+                        <Cell
+                          key={`ext-${index}`}
+                          fill={colors[index % colors.length]}
+                          stroke="transparent"
+                        />
                       ))}
                     </Pie>
                     <Tooltip
@@ -266,7 +270,10 @@ export function DashboardCharts({ stats, theme, accentHex }: DashboardChartsProp
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-            <ChartCard title="Files by Media Type" subtitle="Grouped by extension, falling back to indexed type">
+            <ChartCard
+              title="Files by Media Type"
+              subtitle="Grouped by extension, falling back to indexed type"
+            >
               {countByGroup.length > 0 ? (
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={countByGroup} margin={CHART_MARGINS.vertical}>

@@ -23,9 +23,7 @@ export interface RegenerateResult {
   stats: DatabaseStats;
 }
 
-export async function generateDatabaseFromLibrary(
-  options: RegenerateOptions,
-): Promise<RegenerateResult> {
+export async function generateDatabaseFromLibrary(options: RegenerateOptions): Promise<RegenerateResult> {
   const { libraryPath } = options;
   const dbPath = options.dbPath ?? options.db?.dbPath;
   const startTime = Date.now();

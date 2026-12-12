@@ -259,11 +259,7 @@ export function TagForceGraph({
       const point = { x: event.clientX - rect.left, y: event.clientY - rect.top };
       // Normalize line-mode (Firefox/mouse wheel) vs pixel-mode (Chrome/trackpad)
       const delta =
-        event.deltaMode === 1
-          ? event.deltaY * 28
-          : event.deltaMode === 2
-            ? event.deltaY * 320
-            : event.deltaY;
+        event.deltaMode === 1 ? event.deltaY * 28 : event.deltaMode === 2 ? event.deltaY * 320 : event.deltaY;
       const clampedDelta = Math.max(-240, Math.min(240, delta));
       const factor = Math.exp(-clampedDelta * 0.0022);
       const current = transformRef.current;
@@ -358,16 +354,7 @@ export function TagForceGraph({
 
   useEffect(() => {
     requestDraw();
-  }, [
-    selectedTag,
-    selectedLinkKey,
-    showLabels,
-    accentHex,
-    isDark,
-    dimensions,
-    physicsRunning,
-    requestDraw,
-  ]);
+  }, [selectedTag, selectedLinkKey, showLabels, accentHex, isDark, dimensions, physicsRunning, requestDraw]);
 
   const drawFrame = useCallback(() => {
     const canvas = canvasRef.current;
@@ -424,10 +411,8 @@ export function TagForceGraph({
       }
     }
 
-    const activeNodeId =
-      currentHover?.kind === 'node' ? currentHover.node.id : selectedTag ?? null;
-    const activeLinkKey =
-      currentHover?.kind === 'link' ? currentHover.link.key : selectedLinkKey;
+    const activeNodeId = currentHover?.kind === 'node' ? currentHover.node.id : (selectedTag ?? null);
+    const activeLinkKey = currentHover?.kind === 'link' ? currentHover.link.key : selectedLinkKey;
     const activeLinkEndpoints =
       currentHover?.kind === 'link'
         ? new Set([currentHover.link.sourceId, currentHover.link.targetId])
@@ -447,9 +432,7 @@ export function TagForceGraph({
     const blend = focusBlendRef.current;
     const useFocus = hasActiveFocus || blend > 0.01;
     const focusedNodeId = hasActiveFocus ? activeNodeId : lastFocusRef.current.nodeId;
-    const focusedLinkEndpoints = hasActiveFocus
-      ? activeLinkEndpoints
-      : lastFocusRef.current.endpoints;
+    const focusedLinkEndpoints = hasActiveFocus ? activeLinkEndpoints : lastFocusRef.current.endpoints;
     const focusedNeighbors = focusedNodeId ? adjacency.get(focusedNodeId) : null;
 
     ctx.save();
@@ -546,7 +529,10 @@ export function TagForceGraph({
       if (isSelected || isHovered || (hasActiveFocus && isEndpoint)) {
         ctx.beginPath();
         ctx.arc(node.x, node.y, r + 5.5 / Math.sqrt(transform.scale), 0, Math.PI * 2);
-        ctx.fillStyle = hexToRgba(isSelected || isEndpoint ? accentHex : node.color, 0.26 * Math.max(0.35, blend));
+        ctx.fillStyle = hexToRgba(
+          isSelected || isEndpoint ? accentHex : node.color,
+          0.26 * Math.max(0.35, blend),
+        );
         ctx.fill();
       } else if (!hasActiveFocus && r >= 6.5) {
         ctx.beginPath();
@@ -708,7 +694,8 @@ export function TagForceGraph({
         needsDrawRef.current = true;
       }
 
-      const targetBlend = hoverRef.current !== null || selectedTag !== null || selectedLinkKey !== null ? 1 : 0;
+      const targetBlend =
+        hoverRef.current !== null || selectedTag !== null || selectedLinkKey !== null ? 1 : 0;
       const diff = targetBlend - focusBlendRef.current;
       if (Math.abs(diff) > 0.006) {
         focusBlendRef.current += diff * 0.14;
@@ -941,11 +928,7 @@ export function TagForceGraph({
     }
   };
 
-  const cursorClass = isDragging
-    ? 'cursor-grabbing'
-    : hover
-      ? 'cursor-pointer'
-      : 'cursor-grab';
+  const cursorClass = isDragging ? 'cursor-grabbing' : hover ? 'cursor-pointer' : 'cursor-grab';
 
   return (
     <div ref={containerRef} className="relative h-full w-full overflow-hidden select-none">
@@ -989,9 +972,7 @@ export function TagForceGraph({
                 <span>·</span>
                 <span>{hover.node.degree} connections</span>
               </div>
-              <div className="mt-1 text-[10px] text-zinc-500">
-                Click to inspect · Drag to move
-              </div>
+              <div className="mt-1 text-[10px] text-zinc-500">Click to inspect · Drag to move</div>
             </>
           ) : (
             <>

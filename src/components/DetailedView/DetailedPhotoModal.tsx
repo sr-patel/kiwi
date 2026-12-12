@@ -561,7 +561,8 @@ export const DetailedPhotoModal: React.FC = () => {
         ...baseStyle,
         transform: panZoomTransform,
         transformOrigin: 'center',
-        transition: isDragging || isWheelInteracting ? 'none' : 'transform 140ms cubic-bezier(0.22, 1, 0.36, 1)',
+        transition:
+          isDragging || isWheelInteracting ? 'none' : 'transform 140ms cubic-bezier(0.22, 1, 0.36, 1)',
         willChange: 'transform',
         cursor: zoom > 1 ? (isDragging ? 'grabbing' : 'grab') : undefined,
       };
@@ -1291,11 +1292,7 @@ export const DetailedPhotoModal: React.FC = () => {
       const img = new Image();
       // Use the display URL so formats that need a server-side preview (JXL,
       // HEIC) are cached in the same form the viewer will request.
-      img.src = libraryService.getPhotoDisplayUrl(
-        photoToPreload.id,
-        photoToPreload.ext,
-        photoToPreload.name,
-      );
+      img.src = libraryService.getPhotoDisplayUrl(photoToPreload.id, photoToPreload.ext, photoToPreload.name);
       preloadCacheRef.current.add(photoToPreload.id);
     };
 
@@ -1320,14 +1317,7 @@ export const DetailedPhotoModal: React.FC = () => {
     if (remainingPhotos <= 10 && hasNextPageAvailable && !isFetchingNextPage) {
       triggerFetchNextPage();
     }
-  }, [
-    photo,
-    currentIndex,
-    photos,
-    hasNextPageAvailable,
-    isFetchingNextPage,
-    triggerFetchNextPage,
-  ]);
+  }, [photo, currentIndex, photos, hasNextPageAvailable, isFetchingNextPage, triggerFetchNextPage]);
 
   const isModalOpen = detailedPhoto !== null;
 
@@ -1338,11 +1328,7 @@ export const DetailedPhotoModal: React.FC = () => {
       if (e.target && (e.target as Element).closest('[data-info-box-scroll]')) return;
       // Let the modal's own passive:false wheel handler own zoom/pan gestures
       // inside the image container; only prevent page scroll outside it.
-      if (
-        imageContainerRef.current &&
-        e.target &&
-        imageContainerRef.current.contains(e.target as Node)
-      ) {
+      if (imageContainerRef.current && e.target && imageContainerRef.current.contains(e.target as Node)) {
         if (zoomRef.current <= 1 && detailScrollBehavior === 'pan') {
           const wheelOverflow =
             (viewMode === 'horizontal' && hasVerticalOverflow) ||
@@ -1502,11 +1488,7 @@ export const DetailedPhotoModal: React.FC = () => {
 
       {/* View mode controls - only for images */}
       {photo && getFileTypeInfo(photo.ext).category !== 'video' && !shouldUseFileCard(photo.ext) && (
-        <ImageViewControls
-          viewMode={viewMode}
-          onSelectViewMode={selectViewMode}
-          onClose={closeModal}
-        />
+        <ImageViewControls viewMode={viewMode} onSelectViewMode={selectViewMode} onClose={closeModal} />
       )}
 
       {/* Controls for non-image content (videos, files) */}

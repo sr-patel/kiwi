@@ -39,9 +39,7 @@ function TagNetworkPage() {
     DETAIL_PRESETS.length - 1,
     Math.max(0, Math.round(tagNetworkSettings.detailLevel ?? 1)),
   );
-  const connectionStrength: ConnectionStrength = isConnectionStrength(
-    tagNetworkSettings.connectionStrength,
-  )
+  const connectionStrength: ConnectionStrength = isConnectionStrength(tagNetworkSettings.connectionStrength)
     ? tagNetworkSettings.connectionStrength
     : 'balanced';
   const showInterLinks = tagNetworkSettings.showInterLinks ?? true;
@@ -187,9 +185,7 @@ function TagNetworkPage() {
                 <Network className="h-6 w-6 animate-pulse" style={{ color: accentHex }} />
               </div>
               <p className="text-sm font-medium">Building weighted tag network…</p>
-              <p className={`mt-1 text-xs ${muted}`}>
-                Computing tag co-occurrences and layout forces.
-              </p>
+              <p className={`mt-1 text-xs ${muted}`}>Computing tag co-occurrences and layout forces.</p>
             </div>
           </div>
         )}
@@ -317,9 +313,7 @@ function TagNetworkPage() {
                         />
                         <span className="truncate font-medium">#{node.id}</span>
                       </span>
-                      <span className={`shrink-0 tabular-nums ${muted}`}>
-                        {node.count.toLocaleString()}
-                      </span>
+                      <span className={`shrink-0 tabular-nums ${muted}`}>{node.count.toLocaleString()}</span>
                     </button>
                   ))
                 ) : (
@@ -390,9 +384,7 @@ function TagNetworkPage() {
                   className="h-1.5 flex-1 cursor-pointer accent-current"
                   style={{ color: accentHex }}
                 />
-                <span className="w-7 text-right text-xs font-semibold tabular-nums">
-                  {clampedMinWeight}+
-                </span>
+                <span className="w-7 text-right text-xs font-semibold tabular-nums">{clampedMinWeight}+</span>
               </div>
 
               <div className="mt-2 flex items-center gap-4 pt-0.5 text-xs">
@@ -490,11 +482,13 @@ function TagNetworkPage() {
           className={`flex items-center gap-3 rounded-xl border px-3 py-1.5 text-[11px] shadow-lg backdrop-blur-xl ${surface}`}
         >
           <span className={muted}>
-            <strong className={isDark ? 'text-zinc-200' : 'text-zinc-800'}>Thicker lines</strong> = more shared images
+            <strong className={isDark ? 'text-zinc-200' : 'text-zinc-800'}>Thicker lines</strong> = more
+            shared images
           </span>
           <span className="h-3 w-px bg-zinc-500/25" />
           <span className={muted}>
-            <strong className={isDark ? 'text-zinc-200' : 'text-zinc-800'}>Click a line</strong> to view images with both tags
+            <strong className={isDark ? 'text-zinc-200' : 'text-zinc-800'}>Click a line</strong> to view
+            images with both tags
           </span>
           <span className="h-3 w-px bg-zinc-500/25" />
           <span className={muted}>

@@ -76,18 +76,11 @@ export function useActivePhotoCollection() {
   });
 
   const activeQuery =
-    mode === 'tag'
-      ? tagPhotosQuery
-      : mode === 'search'
-        ? searchPhotosQuery
-        : folderPhotosQuery;
+    mode === 'tag' ? tagPhotosQuery : mode === 'search' ? searchPhotosQuery : folderPhotosQuery;
 
   const activePages = activeQuery.data?.pages;
 
-  const photos = useMemo(
-    () => (activePages ?? []).flatMap((page) => page.photos),
-    [activePages],
-  );
+  const photos = useMemo(() => (activePages ?? []).flatMap((page) => page.photos), [activePages]);
 
   const firstPage = activePages?.[0];
   const totalPhotos = typeof firstPage?.total === 'number' ? firstPage.total : 0;

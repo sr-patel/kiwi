@@ -15,25 +15,18 @@ const DashboardCharts = lazy(() =>
 
 const DashboardPage: React.FC = () => {
   const navigate = useNavigate();
-  const {
-    accentColor,
-    theme,
-    setCurrentFolder,
-    setCurrentTag,
-    setSearchQuery,
-    setFilters,
-    setSortOptions,
-  } = useAppStore(
-    useShallow((state) => ({
-      accentColor: state.accentColor,
-      theme: state.theme,
-      setCurrentFolder: state.setCurrentFolder,
-      setCurrentTag: state.setCurrentTag,
-      setSearchQuery: state.setSearchQuery,
-      setFilters: state.setFilters,
-      setSortOptions: state.setSortOptions,
-    })),
-  );
+  const { accentColor, theme, setCurrentFolder, setCurrentTag, setSearchQuery, setFilters, setSortOptions } =
+    useAppStore(
+      useShallow((state) => ({
+        accentColor: state.accentColor,
+        theme: state.theme,
+        setCurrentFolder: state.setCurrentFolder,
+        setCurrentTag: state.setCurrentTag,
+        setSearchQuery: state.setSearchQuery,
+        setFilters: state.setFilters,
+        setSortOptions: state.setSortOptions,
+      })),
+    );
   const accentHex = getAccentHex(accentColor);
   const { stats, loading, refreshing, error, lastUpdated, refresh } = useDashboardData();
   const [quickSearch, setQuickSearch] = useState('');

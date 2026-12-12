@@ -225,7 +225,11 @@ export const PhotoInfoBox: React.FC<PhotoInfoBoxProps> = ({
                 title={copiedName ? 'Copied filename' : 'Copy filename'}
                 aria-label="Copy filename"
               >
-                {copiedName ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+                {copiedName ? (
+                  <Check className="h-3.5 w-3.5 text-emerald-400" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" />
+                )}
               </button>
               <button
                 type="button"
@@ -253,9 +257,7 @@ export const PhotoInfoBox: React.FC<PhotoInfoBoxProps> = ({
               </div>
 
               <div className="rounded-xl border border-white/[0.06] bg-white/[0.05] px-2.5 py-2">
-                <div className="text-[10px] font-medium uppercase tracking-wider text-white/45">
-                  Size
-                </div>
+                <div className="text-[10px] font-medium uppercase tracking-wider text-white/45">Size</div>
                 <div className="mt-0.5 truncate font-mono text-xs font-medium text-white/95">
                   {libraryService.formatFileSize(photo.size)}
                 </div>

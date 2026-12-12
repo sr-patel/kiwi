@@ -40,7 +40,18 @@ interface RawMetadata {
 }
 
 const IMAGE_EXTS = new Set([
-  'jpg', 'jpeg', 'png', 'gif', 'bmp', 'tiff', 'webp', 'heic', 'heif', 'avif', 'svg', 'jxl',
+  'jpg',
+  'jpeg',
+  'png',
+  'gif',
+  'bmp',
+  'tiff',
+  'webp',
+  'heic',
+  'heif',
+  'avif',
+  'svg',
+  'jxl',
 ]);
 const VIDEO_EXTS = new Set(['mp4', 'avi', 'mov', 'wmv', 'flv', 'webm', 'mkv', 'm4v', '3gp']);
 const AUDIO_EXTS = new Set(['mp3', 'wav', 'flac', 'aac', 'ogg', 'opus', 'wma', 'm4a']);
@@ -62,11 +73,7 @@ function hashMetadata(metadata: unknown): string {
 /** Fields Eagle rewrites often without meaningful content changes */
 const HASH_IGNORE_FIELDS = ['lastModified', 'modificationTime', 'palettes'] as const;
 
-function metadataForHash(
-  metadata: RawMetadata,
-  photoId: string,
-  mtimeData: MtimeMap = {},
-): RawMetadata {
+function metadataForHash(metadata: RawMetadata, photoId: string, mtimeData: MtimeMap = {}): RawMetadata {
   const copy: RawMetadata = { ...metadata };
   if (!copy.id) copy.id = photoId;
   if (mtimeData[photoId] !== undefined) copy.mtime = mtimeData[photoId];
@@ -364,10 +371,7 @@ export async function reconcileLibrary(
   await db.updateCacheInfo('total_photos', totalPhotos.toString());
 
   const elapsed = Date.now() - startTime;
-  logger.info(
-    { elapsedMs: elapsed, upserted, deleted, unchanged, errors },
-    'Library reconcile complete',
-  );
+  logger.info({ elapsedMs: elapsed, upserted, deleted, unchanged, errors }, 'Library reconcile complete');
 
   return {
     upserted,

@@ -290,10 +290,7 @@ export class PhotoLibraryDatabase {
   removePhotoFolderRelationshipsBatch(ids: string[]): Promise<void> {
     return this.folders.removePhotoFolderRelationshipsBatch(ids);
   }
-  getRecursivePhotoCountForFolder(
-    folderId: string,
-    folderTree?: FolderNodeLike[] | null,
-  ): Promise<number> {
+  getRecursivePhotoCountForFolder(folderId: string, folderTree?: FolderNodeLike[] | null): Promise<number> {
     return this.folders.getRecursivePhotoCountForFolder(folderId, folderTree);
   }
   getRecursiveFolderCounts(

@@ -142,13 +142,7 @@ export class PhotoRepository {
         deleteColorsStmt.run(photoData.id);
         if (photoData.palettes) {
           for (const entry of photoData.palettes) {
-            insertColorStmt.run(
-              photoData.id,
-              entry.color[0],
-              entry.color[1],
-              entry.color[2],
-              entry.ratio,
-            );
+            insertColorStmt.run(photoData.id, entry.color[0], entry.color[1], entry.color[2], entry.ratio);
           }
         }
       }
@@ -233,13 +227,7 @@ export class PhotoRepository {
 
   async getPhotosPaginatedFast(options: PaginationOptions = {}): Promise<PhotosPageRecord> {
     const db = this.getDb();
-    const {
-      folderId = null,
-      limit = 50,
-      offset = 0,
-      orderBy = 'mtime',
-      orderDirection = 'DESC',
-    } = options;
+    const { folderId = null, limit = 50, offset = 0, orderBy = 'mtime', orderDirection = 'DESC' } = options;
 
     const validatedDirection = validateDirection(orderDirection);
     let query: string;
@@ -272,9 +260,10 @@ export class PhotoRepository {
             'SELECT COUNT(*) as total, COALESCE(SUM(p.size), 0) as totalSize FROM photos p JOIN photo_folders pf ON p.id = pf.photo_id WHERE pf.folder_id = ?',
           )
           .get(folderId) as { total: number; totalSize: number })
-      : (db
-          .prepare('SELECT COUNT(*) as total, COALESCE(SUM(size), 0) as totalSize FROM photos')
-          .get() as { total: number; totalSize: number });
+      : (db.prepare('SELECT COUNT(*) as total, COALESCE(SUM(size), 0) as totalSize FROM photos').get() as {
+          total: number;
+          totalSize: number;
+        });
 
     return {
       photos: rows.map((row) => ({ ...mapPhotoRow(row), folders: [], tags: [] })),
@@ -335,9 +324,10 @@ export class PhotoRepository {
             'SELECT COUNT(*) as total, COALESCE(SUM(p.size), 0) as totalSize FROM photos p JOIN photo_folders pf ON p.id = pf.photo_id WHERE pf.folder_id = ?',
           )
           .get(folderId) as { total: number; totalSize: number })
-      : (db
-          .prepare('SELECT COUNT(*) as total, COALESCE(SUM(size), 0) as totalSize FROM photos')
-          .get() as { total: number; totalSize: number });
+      : (db.prepare('SELECT COUNT(*) as total, COALESCE(SUM(size), 0) as totalSize FROM photos').get() as {
+          total: number;
+          totalSize: number;
+        });
 
     return {
       photos,

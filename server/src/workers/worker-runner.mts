@@ -1,11 +1,7 @@
 import { Worker } from 'node:worker_threads';
 import type { ReconcileResult } from '../library-sync.mjs';
 import type { RegenerateResult } from '../regenerate-from-library.mjs';
-import type {
-  TagNetworkGraph,
-  TagNetworkOptions,
-  TagNetworkSnapshot,
-} from '../tag-network.mjs';
+import type { TagNetworkGraph, TagNetworkOptions, TagNetworkSnapshot } from '../tag-network.mjs';
 
 type WorkerResponse<T> = { ok: true; result: T } | { ok: false; error: string };
 
@@ -53,10 +49,7 @@ export function runReconcileWorker(libraryPath: string, dbPath: string): Promise
   return runWorker<ReconcileResult>('sync-worker', { task: 'reconcile', libraryPath, dbPath });
 }
 
-export function runRegenerateWorker(
-  libraryPath: string,
-  dbPath: string,
-): Promise<RegenerateResult> {
+export function runRegenerateWorker(libraryPath: string, dbPath: string): Promise<RegenerateResult> {
   return runWorker<RegenerateResult>('sync-worker', { task: 'regenerate', libraryPath, dbPath });
 }
 
