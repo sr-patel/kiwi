@@ -95,9 +95,7 @@ export function createWatcherManager(options: WatcherManagerOptions = {}): Watch
     }
   }
 
-  function appendActivity(
-    entry: Omit<WatcherActivityEntry, 'id' | 'timestamp'>,
-  ): WatcherActivityEntry {
+  function appendActivity(entry: Omit<WatcherActivityEntry, 'id' | 'timestamp'>): WatcherActivityEntry {
     const record: WatcherActivityEntry = {
       id: ++activityCounter,
       timestamp: new Date().toISOString(),
@@ -169,10 +167,7 @@ export function createWatcherManager(options: WatcherManagerOptions = {}): Watch
     return true;
   }
 
-  async function syncMtimeChanges(
-    libraryPath: string,
-    syncGeneration = generation,
-  ): Promise<void> {
+  async function syncMtimeChanges(libraryPath: string, syncGeneration = generation): Promise<void> {
     let newMtime: MtimeMap;
     try {
       const mtimePath = path.join(libraryPath, 'mtime.json');
@@ -197,11 +192,7 @@ export function createWatcherManager(options: WatcherManagerOptions = {}): Watch
     const removedPhotoIds = prevIds.filter((photoId) => !newIdSet.has(photoId));
 
     // A failed/partial mtime write can look like every photo was removed — bail out.
-    if (
-      removedPhotoIds.length > 0 &&
-      prevIds.length > 2 &&
-      removedPhotoIds.length >= prevIds.length * 0.5
-    ) {
+    if (removedPhotoIds.length > 0 && prevIds.length > 2 && removedPhotoIds.length >= prevIds.length * 0.5) {
       appendActivity({
         type: 'error',
         message: `mtime.json dropped ${removedPhotoIds.length}/${prevIds.length} ids — running reconcile instead of bulk delete`,
@@ -464,10 +455,7 @@ export function createWatcherManager(options: WatcherManagerOptions = {}): Watch
     }
   }
 
-  async function startWatcher(
-    libraryPath: string,
-    db: PhotoLibraryDatabase,
-  ): Promise<FSWatcher> {
+  async function startWatcher(libraryPath: string, db: PhotoLibraryDatabase): Promise<FSWatcher> {
     await stopWatcher();
 
     if (!libraryPath || !db) {

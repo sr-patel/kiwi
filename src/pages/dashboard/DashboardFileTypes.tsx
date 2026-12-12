@@ -41,9 +41,7 @@ export function DashboardFileTypes({ stats }: DashboardFileTypesProps) {
       <div className="mb-4 flex items-baseline justify-between gap-2">
         <div>
           <h3 className="text-base font-semibold text-foreground">Indexed file types</h3>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            Click any category to browse filtered files
-          </p>
+          <p className="mt-0.5 text-xs text-muted-foreground">Click any category to browse filtered files</p>
         </div>
       </div>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
@@ -62,9 +60,7 @@ export function DashboardFileTypes({ stats }: DashboardFileTypesProps) {
                 <p className="truncate text-sm font-medium capitalize text-foreground">{type}</p>
                 <p className="text-xs text-muted-foreground">{count.toLocaleString()} files</p>
               </div>
-              <span className="shrink-0 text-xs font-medium tabular-nums text-muted-foreground">
-                {pct}%
-              </span>
+              <span className="shrink-0 text-xs font-medium tabular-nums text-muted-foreground">{pct}%</span>
             </button>
           );
         })}

@@ -293,9 +293,7 @@ const SettingsPage: React.FC = () => {
                             type="button"
                             onClick={() => setDetailScrollBehavior(option.id)}
                             className={`flex flex-col items-start rounded-lg px-3.5 py-2.5 text-left transition-colors cursor-pointer ${
-                              isSelected
-                                ? 'text-white'
-                                : 'bg-muted text-foreground hover:bg-muted/80'
+                              isSelected ? 'text-white' : 'bg-muted text-foreground hover:bg-muted/80'
                             }`}
                             style={isSelected ? { backgroundColor: accentHex } : undefined}
                           >

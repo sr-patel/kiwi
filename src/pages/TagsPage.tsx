@@ -190,9 +190,7 @@ export const TagsPage: React.FC = () => {
               </span>
             )}
           </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Browse and search all tags in your library.
-          </p>
+          <p className="mt-1 text-sm text-muted-foreground">Browse and search all tags in your library.</p>
         </div>
 
         <button
@@ -310,10 +308,7 @@ export const TagsPage: React.FC = () => {
                     className="block w-full cursor-pointer text-left"
                   >
                     {thumbnail ? (
-                      <TagCardThumbnail
-                        thumbnail={thumbnail}
-                        accentTextClass={getAccentText(accentColor)}
-                      />
+                      <TagCardThumbnail thumbnail={thumbnail} accentTextClass={getAccentText(accentColor)} />
                     ) : (
                       <div className="flex aspect-[4/3] w-full items-center justify-center bg-muted">
                         <Tag className={`h-8 w-8 ${getAccentText(accentColor)}`} />
@@ -418,11 +413,7 @@ export const TagsPage: React.FC = () => {
               </div>
             ) : hoverPreview.photo ? (
               <img
-                src={libraryService.getPhotoThumbnailUrl(
-                  hoverPreview.photo.id,
-                  hoverPreview.photo.name,
-                  800,
-                )}
+                src={libraryService.getPhotoThumbnailUrl(hoverPreview.photo.id, hoverPreview.photo.name, 800)}
                 alt={hoverPreview.photo.name}
                 className="block h-auto w-auto object-contain"
                 style={{

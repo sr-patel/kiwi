@@ -6,8 +6,18 @@ import { queryKeys } from './queryKeys';
 
 export const DETAIL_PRESETS = [
   { label: 'Core (Top 40)', description: 'The main recurring themes', minTagCount: 12, maxNodes: 40 },
-  { label: 'Balanced (Up to 85)', description: 'A clear map with useful depth', minTagCount: 6, maxNodes: 85 },
-  { label: 'Detailed (Up to 160)', description: 'Deeper sub-clusters and niches', minTagCount: 4, maxNodes: 160 },
+  {
+    label: 'Balanced (Up to 85)',
+    description: 'A clear map with useful depth',
+    minTagCount: 6,
+    maxNodes: 85,
+  },
+  {
+    label: 'Detailed (Up to 160)',
+    description: 'Deeper sub-clusters and niches',
+    minTagCount: 4,
+    maxNodes: 160,
+  },
   { label: 'Broad (Up to 320)', description: 'Wide library exploration', minTagCount: 2, maxNodes: 320 },
   { label: 'Everything (Up to 650)', description: 'Full tag network', minTagCount: 1, maxNodes: 650 },
 ] as const;

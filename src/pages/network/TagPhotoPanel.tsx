@@ -339,9 +339,7 @@ export function TagPhotoPanel({
                       />
                     )}
                     <span className="max-w-[130px] truncate font-medium">#{neighbor.tag}</span>
-                    <span className="text-[10px] tabular-nums text-muted-foreground">
-                      {neighbor.weight}
-                    </span>
+                    <span className="text-[10px] tabular-nums text-muted-foreground">{neighbor.weight}</span>
                   </button>
                 ))}
               </div>

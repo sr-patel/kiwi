@@ -73,9 +73,7 @@ export function useLibrarySyncRefresh(enabled: boolean) {
       processedCountRef.current = data.processedCount;
       const lastSeenId = lastActivityIdRef.current;
       const newActivities =
-        lastSeenId === null
-          ? data.activityLog
-          : data.activityLog.filter((entry) => entry.id > lastSeenId);
+        lastSeenId === null ? data.activityLog : data.activityLog.filter((entry) => entry.id > lastSeenId);
       lastActivityIdRef.current = data.activityLog[0]?.id ?? lastSeenId;
 
       if (processedCountIncreased || shouldInvalidateTags(newActivities)) {

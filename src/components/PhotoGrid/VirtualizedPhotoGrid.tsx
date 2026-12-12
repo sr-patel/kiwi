@@ -57,9 +57,7 @@ export const VirtualizedPhotoGrid: React.FC<VirtualizedPhotoGridProps> = ({
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const [containerWidth, setContainerWidth] = useState<number>(() =>
-    typeof window !== 'undefined' && window.innerWidth > 0
-      ? window.innerWidth
-      : DEFAULT_FALLBACK_WIDTH,
+    typeof window !== 'undefined' && window.innerWidth > 0 ? window.innerWidth : DEFAULT_FALLBACK_WIDTH,
   );
   const [scrollMargin, setScrollMargin] = useState(0);
 

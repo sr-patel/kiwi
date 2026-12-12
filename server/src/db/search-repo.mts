@@ -24,7 +24,11 @@ export function ensureFtsSchema(db: Database.Database): void {
   const newAnnotationExpr = columns.has('annotation') ? "COALESCE(NEW.annotation, '')" : "''";
   const pCameraExpr = columns.has('camera') ? "COALESCE(p.camera, '')" : "''";
   const pAnnotationExpr = columns.has('annotation') ? "COALESCE(p.annotation, '')" : "''";
-  const updateCols = ['name', ...(columns.has('camera') ? ['camera'] : []), ...(columns.has('annotation') ? ['annotation'] : [])].join(', ');
+  const updateCols = [
+    'name',
+    ...(columns.has('camera') ? ['camera'] : []),
+    ...(columns.has('annotation') ? ['annotation'] : []),
+  ].join(', ');
 
   const existed = Boolean(
     db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'photos_fts'").get(),
@@ -163,14 +167,17 @@ export class SearchRepository {
     const excludeTagParts: string[] = [];
 
     // 1. Extract explicit quoted + / - tags first: +"multi word" or -"multi word"
-    const remaining = query.replace(/(^|\s)([+-])"([^"]+)"/g, (_match, prefix: string, sign: string, inner: string) => {
-      const cleaned = inner.trim();
-      if (cleaned) {
-        if (sign === '-') excludeTagParts.push(cleaned);
-        else tagParts.push(cleaned);
-      }
-      return prefix;
-    });
+    const remaining = query.replace(
+      /(^|\s)([+-])"([^"]+)"/g,
+      (_match, prefix: string, sign: string, inner: string) => {
+        const cleaned = inner.trim();
+        if (cleaned) {
+          if (sign === '-') excludeTagParts.push(cleaned);
+          else tagParts.push(cleaned);
+        }
+        return prefix;
+      },
+    );
 
     // 2. Split on explicit tag: / -tag: / +tag: directives
     const directiveParts = remaining.split(/(?=(?:^|\s)[+-]?tag:)/g);
@@ -211,7 +218,12 @@ export class SearchRepository {
 
         for (let j = i; j < contentWords.length; j++) {
           const nextWord = contentWords[j];
-          if (j > i && nextWord && nextWord.length > 1 && (nextWord.startsWith('+') || nextWord.startsWith('-'))) {
+          if (
+            j > i &&
+            nextWord &&
+            nextWord.length > 1 &&
+            (nextWord.startsWith('+') || nextWord.startsWith('-'))
+          ) {
             break;
           }
           const testTag = contentWords.slice(i, j + 1).join(' ');
@@ -245,7 +257,8 @@ export class SearchRepository {
     color: string | null;
     colorThreshold: number;
   }): { whereSql: string; params: unknown[] } {
-    const { contentQuery, tagParts, excludeTagParts, type, folderId, tagContext, color, colorThreshold } = input;
+    const { contentQuery, tagParts, excludeTagParts, type, folderId, tagContext, color, colorThreshold } =
+      input;
     const clauses: string[] = [];
     const params: unknown[] = [];
 
@@ -291,9 +304,7 @@ export class SearchRepository {
       params.push(type);
     }
     if (folderId) {
-      clauses.push(
-        'EXISTS (SELECT 1 FROM photo_folders pf WHERE pf.photo_id = p.id AND pf.folder_id = ?)',
-      );
+      clauses.push('EXISTS (SELECT 1 FROM photo_folders pf WHERE pf.photo_id = p.id AND pf.folder_id = ?)');
       params.push(folderId);
     }
     if (tagContext) {
@@ -415,10 +426,7 @@ export class SearchRepository {
 
     const cleanExcludeTags = excludeTags.map((t) => t.trim()).filter(Boolean);
     const hasFilter =
-      Boolean(query.trim()) ||
-      cleanExcludeTags.length > 0 ||
-      Boolean(color) ||
-      Boolean(tagContext);
+      Boolean(query.trim()) || cleanExcludeTags.length > 0 || Boolean(color) || Boolean(tagContext);
 
     if (!hasFilter) {
       if (folderId) {
@@ -431,9 +439,7 @@ export class SearchRepository {
       }
       if (type) {
         const result = db
-          .prepare(
-            'SELECT COUNT(*) as total, COALESCE(SUM(size), 0) as totalSize FROM photos WHERE type = ?',
-          )
+          .prepare('SELECT COUNT(*) as total, COALESCE(SUM(size), 0) as totalSize FROM photos WHERE type = ?')
           .get(type) as { total: number; totalSize: number } | undefined;
         return { total: result?.total ?? 0, totalSize: result?.totalSize ?? 0 };
       }

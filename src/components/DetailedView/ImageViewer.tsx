@@ -1,14 +1,5 @@
 import React from 'react';
-import {
-  ArrowUpDown,
-  Loader2,
-  Minimize2,
-  RotateCcw,
-  Search,
-  X,
-  ZoomIn,
-  ZoomOut,
-} from 'lucide-react';
+import { ArrowUpDown, Loader2, Minimize2, RotateCcw, Search, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { libraryService } from '@/services/libraryService';
 import type { DetailScrollBehavior, PhotoMetadata } from '@/types';
 

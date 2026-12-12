@@ -27,9 +27,7 @@ export function createTagRouter(context: LibraryContextManager): Router {
 
   router.get('/network', async (request, response) => {
     const query = parseInput(TagNetworkQuerySchema, request.query);
-    response.json(
-      await getTagNetworkGraph(context.requireCurrent().database, query, runTagNetworkWorker),
-    );
+    response.json(await getTagNetworkGraph(context.requireCurrent().database, query, runTagNetworkWorker));
   });
 
   router.get('/co-occurrences', async (request, response) => {

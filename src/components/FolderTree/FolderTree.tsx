@@ -185,7 +185,12 @@ export const FolderTree: React.FC<FolderTreeProps> = ({
   const isAllFiles =
     location.pathname === '/all' ||
     (location.pathname === '/' && defaultLandingPage !== 'dashboard') ||
-    (currentFolderId === null && !currentTag && !isDashboard && !isTagsPage && !isNetworkPage && !isSettingsPage);
+    (currentFolderId === null &&
+      !currentTag &&
+      !isDashboard &&
+      !isTagsPage &&
+      !isNetworkPage &&
+      !isSettingsPage);
 
   const { data: folderCounts = {} } = useRecursiveFolderCounts();
   const { data: totalPhotoCount = 0, isLoading: isLoadingTotalCount } = useTotalPhotoCount();

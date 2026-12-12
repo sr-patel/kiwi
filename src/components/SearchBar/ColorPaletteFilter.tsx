@@ -544,9 +544,7 @@ export const ColorPaletteFilter: React.FC = () => {
           {/* Visual Match Tolerance Range */}
           <div className="mt-3 border-t border-gray-200 pt-2.5 dark:border-gray-800">
             <div className="mb-1.5 flex items-center justify-between">
-              <span className="text-[11px] font-medium text-gray-500 dark:text-gray-400">
-                Match Range
-              </span>
+              <span className="text-[11px] font-medium text-gray-500 dark:text-gray-400">Match Range</span>
               <div className="flex items-center gap-1">
                 {TOLERANCE_PRESETS.map((preset) => {
                   const isCurrent = Math.abs(threshold - preset.value) <= 10;

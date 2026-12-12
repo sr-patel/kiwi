@@ -53,17 +53,17 @@ export class FolderRepository {
 
   async getFoldersForPhoto(photoId: string): Promise<string[]> {
     const db = this.getDb();
-    const rows = db
-      .prepare('SELECT folder_id FROM photo_folders WHERE photo_id = ?')
-      .all(photoId) as Array<{ folder_id: string }>;
+    const rows = db.prepare('SELECT folder_id FROM photo_folders WHERE photo_id = ?').all(photoId) as Array<{
+      folder_id: string;
+    }>;
     return rows.map((row) => row.folder_id);
   }
 
   async getPhotosForFolder(folderId: string): Promise<string[]> {
     const db = this.getDb();
-    const rows = db
-      .prepare('SELECT photo_id FROM photo_folders WHERE folder_id = ?')
-      .all(folderId) as Array<{ photo_id: string }>;
+    const rows = db.prepare('SELECT photo_id FROM photo_folders WHERE folder_id = ?').all(folderId) as Array<{
+      photo_id: string;
+    }>;
     return rows.map((row) => row.photo_id);
   }
 

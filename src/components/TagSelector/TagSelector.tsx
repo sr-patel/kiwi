@@ -33,10 +33,7 @@ export const TagSelector: React.FC<TagSelectorProps> = ({
 
   const normalizedTerm = searchTerm.trim().replace(/^[+-]/, '');
   const isTypingExclude = searchTerm.trim().startsWith('-');
-  const alreadyUsed = useMemo(
-    () => [...selectedTags, ...excludedTags],
-    [selectedTags, excludedTags],
-  );
+  const alreadyUsed = useMemo(() => [...selectedTags, ...excludedTags], [selectedTags, excludedTags]);
 
   const filteredTags = useMemo(
     () => filterTags(allTags, normalizedTerm, { exclude: alreadyUsed }),
@@ -251,9 +248,7 @@ export const TagSelector: React.FC<TagSelectorProps> = ({
                   <button
                     type="button"
                     onClick={() =>
-                      isTypingExclude && onExcludedTagsChange
-                        ? handleExcludeTag(tag)
-                        : handleIncludeTag(tag)
+                      isTypingExclude && onExcludedTagsChange ? handleExcludeTag(tag) : handleIncludeTag(tag)
                     }
                     className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 px-1 py-1 text-left text-sm text-gray-900 dark:text-gray-100"
                   >

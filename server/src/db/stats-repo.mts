@@ -11,21 +11,22 @@ export class StatsRepository {
 
   async updateCacheInfo(key: string, value: string): Promise<boolean> {
     const db = this.getDb();
-    db.prepare(`
+    db.prepare(
+      `
       INSERT INTO cache_info (key, value, updated_at)
       VALUES (?, ?, CURRENT_TIMESTAMP)
       ON CONFLICT(key) DO UPDATE SET
         value = excluded.value,
         updated_at = CURRENT_TIMESTAMP
-    `).run(key, value);
+    `,
+    ).run(key, value);
     return true;
   }
 
   async getCacheInfo(key: string): Promise<string | null> {
     const db = this.getDb();
     const result = db.prepare('SELECT value FROM cache_info WHERE key = ?').get(key) as
-      | { value: string }
-      | undefined;
+      { value: string } | undefined;
     return result ? result.value : null;
   }
 
@@ -40,14 +41,13 @@ export class StatsRepository {
 
   async getStats(): Promise<DatabaseStats> {
     const db = this.getDb();
-    const photoCount = (db.prepare('SELECT COUNT(*) as count FROM photos').get() as { count: number })
-      .count;
-    const typeStats = db
-      .prepare('SELECT type, COUNT(*) as count FROM photos GROUP BY type')
-      .all() as Array<{ type: string; count: number }>;
+    const photoCount = (db.prepare('SELECT COUNT(*) as count FROM photos').get() as { count: number }).count;
+    const typeStats = db.prepare('SELECT type, COUNT(*) as count FROM photos GROUP BY type').all() as Array<{
+      type: string;
+      count: number;
+    }>;
     const totalSize =
-      (db.prepare('SELECT SUM(size) as total FROM photos').get() as { total: number | null })
-        .total ?? 0;
+      (db.prepare('SELECT SUM(size) as total FROM photos').get() as { total: number | null }).total ?? 0;
 
     const extensionStats = db
       .prepare(
@@ -66,8 +66,7 @@ export class StatsRepository {
         }
       ).count || 0;
     const totalTags =
-      (db.prepare('SELECT COUNT(DISTINCT tag) as count FROM tags').get() as { count: number })
-        .count || 0;
+      (db.prepare('SELECT COUNT(DISTINCT tag) as count FROM tags').get() as { count: number }).count || 0;
 
     return {
       totalPhotos: photoCount,
@@ -185,9 +184,7 @@ export class StatsRepository {
       }))
       .sort((a, b) => b.totalSize - a.totalSize);
 
-    const totalPhotos = (
-      db.prepare('SELECT COUNT(*) as count FROM photos').get() as { count: number }
-    ).count;
+    const totalPhotos = (db.prepare('SELECT COUNT(*) as count FROM photos').get() as { count: number }).count;
     const taggedPhotos = (
       db.prepare('SELECT COUNT(DISTINCT photo_id) as count FROM tags').get() as { count: number }
     ).count;
@@ -197,8 +194,7 @@ export class StatsRepository {
       }
     ).count;
     const totalSize =
-      (db.prepare('SELECT SUM(size) as total FROM photos').get() as { total: number | null })
-        .total ?? 0;
+      (db.prepare('SELECT SUM(size) as total FROM photos').get() as { total: number | null }).total ?? 0;
     const avgFileSize = totalPhotos > 0 ? Math.round(totalSize / totalPhotos) : 0;
 
     return {

@@ -428,8 +428,7 @@ export const PhotoGrid: React.FC<PhotoGridProps> = ({ isMobile = false }) => {
     [filteredPhotos],
   );
 
-  const queryError =
-    typeof activeError === 'string' ? activeError : (activeError?.message ?? null);
+  const queryError = typeof activeError === 'string' ? activeError : (activeError?.message ?? null);
   const retryQuery = () => void refetchActiveCollection();
 
   return (

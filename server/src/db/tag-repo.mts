@@ -40,9 +40,9 @@ export class TagRepository {
 
   async getTagsForPhoto(photoId: string): Promise<string[]> {
     const db = this.getDb();
-    const rows = db
-      .prepare('SELECT tag FROM tags WHERE photo_id = ? ORDER BY tag')
-      .all(photoId) as Array<{ tag: string }>;
+    const rows = db.prepare('SELECT tag FROM tags WHERE photo_id = ? ORDER BY tag').all(photoId) as Array<{
+      tag: string;
+    }>;
     return rows.map((row) => row.tag);
   }
 
@@ -61,9 +61,10 @@ export class TagRepository {
 
   async getTagCounts(): Promise<Record<string, number>> {
     const db = this.getDb();
-    const rows = db
-      .prepare('SELECT tag, COUNT(*) as count FROM tags GROUP BY tag')
-      .all() as Array<{ tag: string; count: number }>;
+    const rows = db.prepare('SELECT tag, COUNT(*) as count FROM tags GROUP BY tag').all() as Array<{
+      tag: string;
+      count: number;
+    }>;
     const result: Record<string, number> = {};
     for (const row of rows) {
       result[row.tag] = row.count;
@@ -71,9 +72,7 @@ export class TagRepository {
     return result;
   }
 
-  async getRandomTagThumbnails(): Promise<
-    Record<string, { id: string; name: string; ext: string }>
-  > {
+  async getRandomTagThumbnails(): Promise<Record<string, { id: string; name: string; ext: string }>> {
     const db = this.getDb();
     const rows = db
       .prepare(
