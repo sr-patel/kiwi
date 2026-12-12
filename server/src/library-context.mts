@@ -85,7 +85,7 @@ export class LibraryContextManager {
     }
   }
 
-  async initialize(): Promise<void> {
+  async initialize(options: { backgroundSync?: boolean } = {}): Promise<void> {
     try {
       const config = await this.configRepository.load();
       if (!config.libraryPath) return;
@@ -94,10 +94,33 @@ export class LibraryContextManager {
       const generation = ++this.generation;
       const task = this.syncLibrary(current, generation);
       this.syncTask = task;
+      const clearSyncTask = () => {
+        if (this.syncTask === task) this.syncTask = null;
+      };
+      if (options.backgroundSync) {
+        // The HTTP server must start answering health checks immediately,
+        // even while a first-time import or reconciliation of a large
+        // library is still running in a worker thread.
+        void task
+          .catch(async (error) => {
+            clearSyncTask();
+            if (generation === this.generation && this.active === current) {
+              await this.watcher.stopWatcher().catch(() => undefined);
+              current.database.close();
+              this.active = null;
+            }
+            logger.warn(
+              { err: error, reason: errorMessage(error) },
+              'Configured library is unavailable; setup API remains active',
+            );
+          })
+          .finally(clearSyncTask);
+        return;
+      }
       try {
         await task;
       } finally {
-        if (this.syncTask === task) this.syncTask = null;
+        clearSyncTask();
       }
     } catch (error) {
       await this.watcher.stopWatcher();
